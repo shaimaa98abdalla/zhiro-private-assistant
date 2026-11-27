@@ -241,6 +241,13 @@ item.append(title, content, edit, remove);
       const description = document.createElement("p");
       description.textContent = approval.description;
 
+      const payloadTitle = document.createElement("p");
+      payloadTitle.textContent = "Exact action details:";
+
+      const payloadDetails = document.createElement("pre");
+      payloadDetails.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1423;border:1px solid #26364e;border-radius:10px;padding:10px;color:#edf3fb";
+      payloadDetails.textContent = JSON.stringify(approval.payload ?? {}, null, 2);
+
       const expiry = document.createElement("p");
       expiry.textContent = "Expires: " + new Date(approval.expires_at).toLocaleString();
 
@@ -271,7 +278,7 @@ item.append(title, content, edit, remove);
       approve.addEventListener("click", () => decide("approved"));
       reject.addEventListener("click", () => decide("rejected"));
 
-      item.append(title, description, expiry, approve, reject);
+      item.append(title, description, payloadTitle, payloadDetails, expiry, approve, reject);
       list.appendChild(item);
     });
   } catch (error) {

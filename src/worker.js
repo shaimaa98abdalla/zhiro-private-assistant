@@ -235,8 +235,8 @@ export default {
         const body = await request.json();
         const message = String(body.message || "").trim();
         if (!message) return json({ error: "Please type or dictate a message." }, 400);
-        await rememberPreferenceFromMessage(env, message);
         if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
+        await rememberPreferenceFromMessage(env, message);
 
         const prior = await env.DB.prepare(
           "SELECT role, content FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 12"
@@ -373,77 +373,119 @@ const payloadHash = await createPayloadHash(payloadText);
   }
 }
     if (url.pathname === "/api/approvals" && request.method === "GET") {
-  try {
-    const result = await env.DB.prepare(
-      `SELECT id, action_type, description, payload, payload_hash, status, created_at, expires_at
-       FROM approvals
-       WHERE owner_id = ? AND status = 'pending'
-       ORDER BY id DESC
-       LIMIT 50`
-    ).bind(OWNER_ID).all();
+      try {
+        const now = new Date().toISOString();
 
-    const approvals = result.results || [];
+        await env.DB.prepare(
+          "UPDATE approvals SET status = 'expired' WHERE owner_id = ? AND status = 'pending' AND expires_at <= ?"
+        ).bind(OWNER_ID, now).run();
 
-for (const approval of approvals) {
-  const currentHash = await createPayloadHash(approval.payload);
+        const result = await env.DB.prepare(
+          `SELECT id, action_type, description, payload, payload_hash, status, created_at, expires_at
+           FROM approvals
+           WHERE owner_id = ? AND status = 'pending'
+           ORDER BY id DESC
+           LIMIT 50`
+        ).bind(OWNER_ID).all();
 
-  if (currentHash !== approval.payload_hash) {
-    return json({
-      error: "Security check failed: an approval payload was changed."
-    }, 409);
-  }
-}
+        const approvals = result.results || [];
 
-return json({
-  approvals: approvals.map(({ payload, payload_hash, ...approval }) => approval)
-});
-  } catch (error) {
-    return json({ error: "Could not load approvals." }, 500);
-  }
-}
+        for (const approval of approvals) {
+          const currentHash = await createPayloadHash(approval.payload);
+
+          if (!approval.payload_hash || currentHash !== approval.payload_hash) {
+            return json({
+              error: "Security check failed: an approval payload was changed."
+            }, 409);
+          }
+        }
+
+        return json({
+          approvals: approvals.map(({ payload, payload_hash, ...approval }) => ({
+            ...approval,
+            payload: JSON.parse(payload)
+          }))
+        });
+      } catch (error) {
+        return json({ error: "Could not load approvals." }, 500);
+      }
+    }
     if (url.pathname === "/api/approvals/decision" && request.method === "POST") {
-  try {
-    const body = await request.json();
-    const id = Number(body.id);
-    const decision = String(body.decision || "").trim();
+      try {
+        const body = await request.json();
+        const id = Number(body.id);
+        const decision = String(body.decision || "").trim();
 
-    if (!Number.isInteger(id) || id <= 0 ||
-        !["approved", "rejected"].includes(decision)) {
-      return json({ error: "Invalid approval decision." }, 400);
+        if (!Number.isInteger(id) || id <= 0 ||
+            !["approved", "rejected"].includes(decision)) {
+          return json({ error: "Invalid approval decision." }, 400);
+        }
+
+        const now = new Date().toISOString();
+
+        const approval = await env.DB.prepare(
+          `SELECT payload, payload_hash, status, expires_at
+           FROM approvals
+           WHERE owner_id = ? AND id = ?
+           LIMIT 1`
+        ).bind(OWNER_ID, id).first();
+
+        if (!approval || approval.status !== "pending") {
+          return json({
+            error: "Approval not found or already decided."
+          }, 409);
+        }
+
+        if (approval.expires_at <= now) {
+          await env.DB.prepare(
+            "UPDATE approvals SET status = 'expired' WHERE owner_id = ? AND id = ? AND status = 'pending'"
+          ).bind(OWNER_ID, id).run();
+
+          return json({ error: "This approval has expired." }, 409);
+        }
+
+        const currentHash = await createPayloadHash(approval.payload);
+
+        if (!approval.payload_hash || currentHash !== approval.payload_hash) {
+          return json({
+            error: "Security check failed: this approval payload was changed."
+          }, 409);
+        }
+
+        const result = await env.DB.prepare(
+          `UPDATE approvals
+           SET status = ?, approved_at = ?
+           WHERE owner_id = ?
+           AND id = ?
+           AND status = 'pending'
+           AND expires_at > ?
+           AND payload_hash = ?
+           AND payload = ?`
+        ).bind(
+          decision,
+          decision === "approved" ? now : null,
+          OWNER_ID,
+          id,
+          now,
+          approval.payload_hash,
+          approval.payload
+        ).run();
+
+        if (result.meta.changes === 0) {
+          return json({
+            error: "Approval changed, expired, or was already decided. Please refresh."
+          }, 409);
+        }
+
+        return json({
+          success: true,
+          approval_id: id,
+          status: decision
+        });
+      } catch (error) {
+        return json({ error: "Could not process approval decision." }, 500);
+      }
     }
-
-    const now = new Date().toISOString();
-
-    const result = await env.DB.prepare(
-      `UPDATE approvals
-       SET status = ?, approved_at = ?
-       WHERE owner_id = ?
-       AND id = ?
-       AND status = 'pending'
-       AND expires_at > ?`
-    ).bind(
-      decision,
-      decision === "approved" ? now : null,
-      OWNER_ID,
-      id,
-      now
-    ).run();
-
-    if (result.meta.changes === 0) {
-      return json({
-        error: "Approval not found, expired, or already decided."
-      }, 409);
-    }
-
-    return json({
-      success: true,
-      approval_id: id,
-      status: decision
-    });
-  } catch (error) {
-    return json({ error: "Could not process approval decision." }, 500);
-  }
-}
     return json({ error: "Not found." }, 404);
   },
 };
