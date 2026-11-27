@@ -290,6 +290,25 @@ if (url.pathname === "/api/memories" && request.method === "DELETE") {
     return json({ error: "Could not delete memory." }, 500);
   }
 }
-return json({ error: "Not found." }, 404);
+if (url.pathname === "/api/memories" && request.method === "PUT") {
+  try {
+    const body = await request.json();
+    const id = Number(body.id);
+    const memory = String(body.memory || "").trim();
+
+    if (!Number.isInteger(id) || id <= 0 || !memory || memory.length > 500) {
+      return json({ error: "Invalid memory information." }, 400);
+    }
+
+    const result = await env.DB.prepare(
+      "UPDATE memories SET memory = ?, updated_at = ? WHERE owner_id = ? AND id = ?"
+    ).bind(memory, new Date().toISOString(), OWNER_ID, id).run();
+
+    return json({ success: true, updated: result.meta.changes > 0 });
+  } catch (error) {
+    return json({ error: "Could not update memory." }, 500);
+  }
+}
+    return json({ error: "Not found." }, 404);
   },
 };
