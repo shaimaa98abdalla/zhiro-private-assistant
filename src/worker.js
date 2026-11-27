@@ -25,6 +25,47 @@ async function deleteMemory(env, id) {
 }
 
 
+async function rememberPreferenceFromMessage(env, message) {
+  const text = String(message || "").trim();
+
+  if (text.length < 8 || text.length > 500) return false;
+
+  // Only save clear, lasting preference statements.
+  const preferencePattern =
+    /\b(i prefer|i like|i love|i dislike|i don't like|i do not like|i usually|i always|i never|please use|from now on|in the future|my preferred|my preference|i'd rather|i would rather)\b/i;
+
+  if (!preferencePattern.test(text)) return false;
+
+  // Never save messages containing sensitive information.
+  const sensitivePattern =
+    /\b(password|passcode|access code|api key|secret key|token|credit card|bank account)\b/i;
+
+  if (sensitivePattern.test(text)) return false;
+
+  let category = "general";
+
+  if (/\b(language|english|arabic|kurdish|sorani|speak)\b/i.test(text)) {
+    category = "language";
+  } else if (/\b(explain|learning|teaching|detailed|simple|study)\b/i.test(text)) {
+    category = "learning";
+  } else if (/\b(design|color|style|visual|aesthetic)\b/i.test(text)) {
+    category = "design";
+  } else if (/\b(work|document|professional|writing|format)\b/i.test(text)) {
+    category = "work";
+  } else if (/\b(technology|software|tool|website|app)\b/i.test(text)) {
+    category = "technology";
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM memories WHERE owner_id = ? AND memory = ? LIMIT 1"
+  ).bind(OWNER_ID, text).first();
+
+  if (existing) return false;
+
+  await saveMemory(env, text, category);
+  return true;
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -182,6 +223,7 @@ export default {
         const body = await request.json();
         const message = String(body.message || "").trim();
         if (!message) return json({ error: "Please type or dictate a message." }, 400);
+        await rememberPreferenceFromMessage(env, message);
         if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
 
         const prior = await env.DB.prepare(
