@@ -121,7 +121,9 @@ async function callGemini(env, contents, options = {}) {
     ? "\n\nLONG-TERM MEMORIES ABOUT SHAIMAA:\n" +
       memories.map((m, i) => `${i + 1}. [${m.category}] ${m.memory}`).join("\n")
     : "\n\nNo long-term memories have been saved yet.";
-  const models = [PRIMARY_MODEL, FALLBACK_MODEL];
+  // Google Search grounding is not available on the free tier for the primary Flash-Lite model.
+  // Use Gemini 2.5 Flash for research, which supports Google Search grounding on the free tier.
+  const models = options.webResearch ? ["gemini-2.5-flash"] : [PRIMARY_MODEL, FALLBACK_MODEL];
   let lastError = "Gemini request failed.";
   for (let i = 0; i < models.length; i++) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent`;
