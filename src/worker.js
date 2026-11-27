@@ -309,6 +309,58 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
     return json({ error: "Could not update memory." }, 500);
   }
 }
+    if (url.pathname === "/api/approvals" && request.method === "POST") {
+  try {
+    const body = await request.json();
+
+    const actionType = String(body.action_type || "").trim();
+    const description = String(body.description || "").trim();
+    const payload = body.payload;
+
+    if (
+      !actionType ||
+      actionType.length > 100 ||
+      !description ||
+      description.length > 500 ||
+      !payload ||
+      typeof payload !== "object" ||
+      Array.isArray(payload)
+    ) {
+      return json({ error: "Invalid approval request." }, 400);
+    }
+
+    const payloadText = JSON.stringify(payload);
+
+    if (payloadText.length > 10000) {
+      return json({ error: "Approval payload is too large." }, 400);
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    const result = await env.DB.prepare(
+      `INSERT INTO approvals
+       (owner_id, action_type, description, payload, status, created_at, expires_at)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?)`
+    ).bind(
+      OWNER_ID,
+      actionType,
+      description,
+      payloadText,
+      now.toISOString(),
+      expiresAt.toISOString()
+    ).run();
+
+    return json({
+      success: true,
+      approval_id: result.meta.last_row_id,
+      status: "pending",
+      expires_at: expiresAt.toISOString()
+    });
+  } catch (error) {
+    return json({ error: "Could not create approval request." }, 500);
+  }
+}
     return json({ error: "Not found." }, 404);
   },
 };
