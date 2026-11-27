@@ -25,36 +25,50 @@ async function deleteMemory(env, id) {
 }
 
 
+
 async function rememberPreferenceFromMessage(env, message) {
   const text = String(message || "").trim();
 
-  if (text.length < 8 || text.length > 500) return false;
+  if (text.length < 5 || text.length > 500) return false;
 
-  // Only save clear, lasting preference statements.
-  const preferencePattern =
-    /\b(i prefer|i like|i love|i dislike|i don't like|i do not like|i usually|i always|i never|please use|from now on|in the future|my preferred|my preference|i'd rather|i would rather)\b/i;
-
-  if (!preferencePattern.test(text)) return false;
-
-  // Never save messages containing sensitive information.
+  // Never save sensitive information.
   const sensitivePattern =
     /\b(password|passcode|access code|api key|secret key|token|credit card|bank account)\b/i;
 
   if (sensitivePattern.test(text)) return false;
 
+  // Recognize preferences in English, Arabic and Kurdish Sorani.
+  const preferencePattern =
+    /\b(i prefer|i like|i love|i dislike|i don't like|i do not like|i usually|i always|i never|please use|from now on|in the future|my preferred|my preference|i'd rather|i would rather)\b/i.test(text)
+    || /أفضل|أفضّل|أحب|لا أحب|أكره|أريد دائماً|من الآن فصاعداً|أفضل أن/.test(text)
+    || /حەزم لێیە|پێم خۆشە|حەزم لێی نییە|دەمەوێت|هەمیشە|لە داهاتوودا|لە ئێستاوە/.test(text);
+
+  if (!preferencePattern) return false;
+
   let category = "general";
 
-  if (/\b(language|english|arabic|kurdish|sorani|speak)\b/i.test(text)) {
+  if (/language|english|arabic|kurdish|sorani|speak|زمان|عربي|کوردی/i.test(text)) {
     category = "language";
-  } else if (/\b(explain|learning|teaching|detailed|simple|study)\b/i.test(text)) {
+  } else if (/explain|learning|teaching|detailed|simple|study|أشرح|تعلم|فێربوون|ڕوونکردنەوە/i.test(text)) {
     category = "learning";
-  } else if (/\b(design|color|style|visual|aesthetic)\b/i.test(text)) {
+  } else if (/design|color|style|visual|aesthetic|تصميم|رەنگ|دیزاین/i.test(text)) {
     category = "design";
-  } else if (/\b(work|document|professional|writing|format)\b/i.test(text)) {
+  } else if (/work|document|professional|writing|format|عمل|مستند|کار/i.test(text)) {
     category = "work";
-  } else if (/\b(technology|software|tool|website|app)\b/i.test(text)) {
+  } else if (/technology|software|tool|website|app|تقنية|تەکنەلۆژیا/i.test(text)) {
     category = "technology";
   }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM memories WHERE owner_id = ? AND memory = ? LIMIT 1"
+  ).bind(OWNER_ID, text).first();
+
+  if (existing) return false;
+
+  await saveMemory(env, text, category);
+  return true;
+}
+
 
   const existing = await env.DB.prepare(
     "SELECT id FROM memories WHERE owner_id = ? AND memory = ? LIMIT 1"
