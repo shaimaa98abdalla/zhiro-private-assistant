@@ -186,7 +186,7 @@ writing, planning, technology, and everyday tasks.`
 
         contents,
         generationConfig: { temperature: options.webResearch ? 1.0 : 0.7, maxOutputTokens: options.webResearch ? 1800 : 1200 },
-        ...(options.webResearch ? { tools: [{ google_search: {} }] } : {})
+        ...(options.webResearch ? { tools: [{ googleSearch: {} }] } : {})
       }),
     });
 
