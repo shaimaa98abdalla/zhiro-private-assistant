@@ -376,6 +376,49 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
     return json({ error: "Could not load approvals." }, 500);
   }
 }
+    if (url.pathname === "/api/approvals/decision" && request.method === "POST") {
+  try {
+    const body = await request.json();
+    const id = Number(body.id);
+    const decision = String(body.decision || "").trim();
+
+    if (!Number.isInteger(id) || id <= 0 ||
+        !["approved", "rejected"].includes(decision)) {
+      return json({ error: "Invalid approval decision." }, 400);
+    }
+
+    const now = new Date().toISOString();
+
+    const result = await env.DB.prepare(
+      `UPDATE approvals
+       SET status = ?, approved_at = ?
+       WHERE owner_id = ?
+       AND id = ?
+       AND status = 'pending'
+       AND expires_at > ?`
+    ).bind(
+      decision,
+      decision === "approved" ? now : null,
+      OWNER_ID,
+      id,
+      now
+    ).run();
+
+    if (result.meta.changes === 0) {
+      return json({
+        error: "Approval not found, expired, or already decided."
+      }, 409);
+    }
+
+    return json({
+      success: true,
+      approval_id: id,
+      status: decision
+    });
+  } catch (error) {
+    return json({ error: "Could not process approval decision." }, 500);
+  }
+}
     return json({ error: "Not found." }, 404);
   },
 };
