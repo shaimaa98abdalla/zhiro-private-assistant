@@ -182,12 +182,44 @@
     };
     recognition.start();
   }
-  function readLast() {
-    if (!lastReply) { status("There is no reply to read yet."); return; }
-    if (!("speechSynthesis" in window)) { status("Speech playback is not supported by this browser.", true); return; }
+function readLast() {
+    if (!lastReply) {
+      status("There is no reply to read yet.");
+      return;
+    }
+
+    if (!("speechSynthesis" in window)) {
+      status("Speech playback is not supported by this browser.", true);
+      return;
+    }
+
     speechSynthesis.cancel();
+
     const utterance = new SpeechSynthesisUtterance(lastReply);
-    utterance.lang = $("language").value;
+    const lang = $("language").value;
+
+    utterance.lang = lang;
+    utterance.rate = 0.92;
+    utterance.pitch = 1.08;
+    utterance.volume = 1;
+
+    const voices = speechSynthesis.getVoices();
+    const languageCode = lang.toLowerCase().split("-")[0];
+
+    const matchingVoices = voices.filter(voice =>
+      voice.lang.toLowerCase().startsWith(languageCode)
+    );
+
+    const femaleVoice = matchingVoices.find(voice =>
+      /female|woman|zira|samantha|victoria|karen|susan/i.test(voice.name)
+    );
+
+    if (femaleVoice) {
+      utterance.voice = femaleVoice;
+    } else if (matchingVoices.length > 0) {
+      utterance.voice = matchingVoices[0];
+    }
+
     speechSynthesis.speak(utterance);
   }
 
