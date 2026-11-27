@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Zhiro — ژیرۆ</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#26364e;--text:#edf3fb;--muted:#9aabc1;--accent:#6ee7c2}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#1c3450,var(--bg) 55%);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+    .shell{max-width:900px;margin:auto;padding:24px 16px;display:flex;flex-direction:column;min-height:100vh}
+    header{display:flex;align-items:center;gap:12px;padding:8px 2px 20px;border-bottom:1px solid var(--line)}
+    .logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#6ee7c2,#6ea8ff);display:grid;place-items:center;color:#071522;font-weight:900;font-size:22px}
+    h1{font-size:22px;margin:0} .sub{font-size:13px;color:var(--muted)}
+    .top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+    select,button,input{font:inherit}select,.smallbtn{background:#17263c;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px}
+    main{flex:1;display:flex;flex-direction:column;gap:14px;padding:20px 0}
+    #messages{display:flex;flex-direction:column;gap:12px}
+    .bubble{max-width:85%;padding:13px 15px;border-radius:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+    .user{align-self:flex-end;background:#214a50;border:1px solid #34746d}
+    .assistant{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+    .welcome{margin:auto;text-align:center;max-width:560px;padding:34px 16px;color:var(--muted)}
+    .welcome strong{display:block;color:var(--text);font-size:23px;margin-bottom:8px}
+    .composer{position:sticky;bottom:0;background:rgba(11,18,32,.94);padding:12px 0 6px}
+    .entry{display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
+    textarea{flex:1;resize:vertical;min-height:48px;max-height:160px;background:transparent;border:0;outline:0;color:var(--text);padding:10px;font:inherit}
+    button{cursor:pointer}.send{background:var(--accent);color:#092019;border:0;border-radius:12px;padding:0 18px;font-weight:750}
+    .tools{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    #status{font-size:13px;color:var(--muted);min-height:20px;padding:0 3px}
+    .error{color:#ffb4b4}.hidden{display:none!important}
+    #login{position:fixed;inset:0;background:rgba(4,9,17,.94);display:grid;place-items:center;padding:20px;z-index:5}
+    .login-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px}
+    .login-card h2{margin:0 0 8px}.login-card p{color:var(--muted);font-size:14px}
+    .login-card input{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:#0b1423;color:white;margin:8px 0 12px}
+    .login-card button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);font-weight:800;color:#092019}
+    @media(max-width:560px){.shell{padding:14px 12px}.bubble{max-width:94%}.hint{width:100%;margin-left:0}.top-actions select{max-width:118px}}
+  </style>
+</head>
+<body>
+  <div id="login">
+    <div class="login-card">
+      <div class="logo">ژ</div>
+      <h2>Welcome to Zhiro</h2>
+      <p>This is your private assistant. Enter the access code you created during setup. Do not share it.</p>
+      <input id="accessCode" type="password" autocomplete="current-password" placeholder="Private access code">
+      <button id="unlock">Unlock Zhiro</button>
+      <p id="loginError" class="error"></p>
+    </div>
+  </div>
+
+  <div class="shell">
+    <header>
+      <div class="logo">ژ</div>
+      <div><h1>Zhiro <span dir="rtl">ژیرۆ</span></h1><div class="sub">Your private AI assistant</div></div>
+      <div class="top-actions">
+        <select id="language" aria-label="Voice language">
+          <option value="en-US">English</option>
+          <option value="ku-IQ">Kurdish Sorani</option>
+          <option value="ar-IQ">Arabic</option>
+        </select>
+        <button class="smallbtn" id="lock" title="Lock Zhiro">Lock</button>
+      </div>
+    </header>
+
+    <main>
+      <div id="messages">
+        <div class="welcome" id="welcome">
+          <strong>ئێوە بەخێربێن · Welcome</strong>
+          Ask me anything. You can type, use your microphone, or listen to my replies.
+          <div class="sub" style="margin-top:12px">English · کوردی سۆرانی · العربية</div>
+        </div>
+      </div>
+      <div id="status" role="status"></div>
+    </main>
+
+    <section class="composer">
+      <div class="entry">
+        <textarea id="message" rows="2" placeholder="Message Zhiro…"></textarea>
+        <button class="send" id="send">Send</button>
+      </div>
+      <div class="tools">
+        <button class="smallbtn" id="mic">🎙 Speak</button>
+        <button class="smallbtn" id="speak">🔊 Read last reply</button>
+        <button class="smallbtn" id="stop">■ Stop voice</button>
+        <span class="hint">Your Gemini key stays on the server.</span>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let code = sessionStorage.getItem("zhiro_code") || "";
+  let lastReply = "";
+  let recognition = null;
+
+  function status(message, isError=false) {
+    $("status").textContent = message;
+    $("status").className = isError ? "error" : "";
+  }
+  function addBubble(role, text) {
+    $("welcome").classList.add("hidden");
+    const el = document.createElement("div");
+    el.className = "bubble " + (role === "user" ? "user" : "assistant");
+    el.textContent = text;
+    $("messages").appendChild(el);
+    el.scrollIntoView({behavior:"smooth", block:"end"});
+  }
+  async function api(path, options={}) {
+    const response = await fetch(path, {
+      ...options,
+      headers: {
+        "content-type":"application/json",
+        "x-zhiro-access-code":code,
+        ...(options.headers || {})
+      }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Request failed.");
+    return data;
+  }
+  async function loadHistory() {
+    try {
+      const data = await api("/api/history");
+      if (data.messages?.length) {
+        $("welcome").classList.add("hidden");
+        data.messages.forEach(m => addBubble(m.role === "user" ? "user" : "assistant", m.content));
+        const last = [...data.messages].reverse().find(m => m.role === "model");
+        if (last) lastReply = last.content;
+      }
+    } catch (e) { status(e.message, true); }
+  }
+  async function unlock() {
+    code = $("accessCode").value.trim();
+    if (!code) { $("loginError").textContent = "Enter your access code."; return; }
+    try {
+      await api("/api/history");
+      sessionStorage.setItem("zhiro_code", code);
+      $("login").classList.add("hidden");
+      $("loginError").textContent = "";
+      await loadHistory();
+    } catch (e) {
+      $("loginError").textContent = e.message;
+      code = "";
+    }
+  }
+  async function sendMessage() {
+    const text = $("message").value.trim();
+    if (!text) return;
+    $("message").value = "";
+    addBubble("user", text);
+    status("Zhiro is thinking…");
+    $("send").disabled = true;
+    try {
+      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text})});
+      lastReply = data.answer || "";
+      addBubble("assistant", lastReply);
+      status("");
+    } catch (e) {
+      status(e.message, true);
+      addBubble("assistant", "I couldn't complete that request. Please check the error message below and try again.");
+    } finally { $("send").disabled = false; }
+  }
+  function startMic() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      status("Voice input is not supported by this browser. Try a recent version of Chrome or Edge.", true);
+      return;
+    }
+    recognition = new SpeechRecognition();
+    recognition.lang = $("language").value;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onstart = () => status("Listening… speak now.");
+    recognition.onerror = event => status("Microphone: " + event.error, true);
+    recognition.onend = () => { if ($("status").textContent === "Listening… speak now.") status(""); };
+    recognition.onresult = event => {
+      $("message").value = event.results[0][0].transcript;
+      $("message").focus();
+      status("Speech converted to text. Press Send when ready.");
+    };
+    recognition.start();
+  }
+  function readLast() {
+    if (!lastReply) { status("There is no reply to read yet."); return; }
+    if (!("speechSynthesis" in window)) { status("Speech playback is not supported by this browser.", true); return; }
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(lastReply);
+    utterance.lang = $("language").value;
+    speechSynthesis.speak(utterance);
+  }
+
+  $("unlock").addEventListener("click", unlock);
+  $("accessCode").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+  $("send").addEventListener("click", sendMessage);
+  $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+  $("mic").addEventListener("click", startMic);
+  $("speak").addEventListener("click", readLast);
+  $("stop").addEventListener("click", () => { if (recognition) recognition.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); status(""); });
+  $("lock").addEventListener("click", () => {
+    sessionStorage.removeItem("zhiro_code"); code = "";
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    $("login").classList.remove("hidden"); $("accessCode").value = "";
+  });
+
+  if (code) {
+    $("accessCode").value = code;
+    unlock();
+  }
+})();
+</script>
+</body>
+</html>

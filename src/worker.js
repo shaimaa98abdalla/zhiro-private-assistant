@@ -1,0 +1,144 @@
+const PRIMARY_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODEL = "gemini-3.8-flash";
+const OWNER_ID = "owner"; // Single-owner starter. Do not change this for a multi-user app.
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+function sameSecret(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function authorized(request, env) {
+  const supplied = request.headers.get("x-zhiro-access-code") || "";
+  return Boolean(env.ZHIRO_ACCESS_CODE) && sameSecret(supplied, env.ZHIRO_ACCESS_CODE);
+}
+
+async function callGemini(env, contents) {
+  const models = [PRIMARY_MODEL, FALLBACK_MODEL];
+  let lastError = "Gemini request failed.";
+  for (let i = 0; i < models.length; i++) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-goog-api-key": env.GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{
+            text: "You are Zhiro (ژیرۆ), a helpful private personal assistant. Reply in the language the user uses. You can communicate in English, Kurdish Sorani, and Arabic. Be clear, honest, and practical. Do not claim you performed actions, accessed accounts, searched the live web, sent messages, or created files unless a connected tool actually did so. This starter version can only chat and remember recent conversation. Never ask the user to share passwords, API keys, or private authentication codes."
+          }]
+        },
+        contents,
+        generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
+      }),
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      const answer = data?.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("")
+        .trim();
+      if (answer) return { answer, model: models[i] };
+      lastError = "Gemini returned an empty response.";
+      break;
+    }
+
+    const detail = await response.text();
+    lastError = `Gemini returned HTTP ${response.status}.`;
+    // Only try the fallback model for rate-limit / quota responses.
+    if (response.status !== 429 || i === models.length - 1) {
+      throw new Error(`${lastError} ${detail.slice(0, 350)}`);
+    }
+  }
+  throw new Error(lastError);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": url.origin,
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-headers": "content-type, x-zhiro-access-code",
+        },
+      });
+    }
+
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      return json({ ok: true, app: "Zhiro", storage: Boolean(env.DB) });
+    }
+
+    if (!url.pathname.startsWith("/api/")) {
+      return env.ASSETS.fetch(request);
+    }
+
+    if (!authorized(request, env)) return json({ error: "Access denied. Enter your private access code." }, 401);
+    if (!env.DB) return json({ error: "Database is not connected yet. Follow the setup guide." }, 503);
+
+    if (url.pathname === "/api/history" && request.method === "GET") {
+      try {
+        const result = await env.DB.prepare(
+          "SELECT role, content, created_at FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 30"
+        ).bind(OWNER_ID).all();
+        return json({ messages: (result.results || []).reverse() });
+      } catch (error) {
+        return json({ error: "Could not load chat history. Check that schema.sql was applied." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/chat" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const message = String(body.message || "").trim();
+        if (!message) return json({ error: "Please type or dictate a message." }, 400);
+        if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
+
+        const prior = await env.DB.prepare(
+          "SELECT role, content FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 12"
+        ).bind(OWNER_ID).all();
+
+        const contents = (prior.results || []).reverse().map(row => ({
+          role: row.role,
+          parts: [{ text: row.content }],
+        }));
+        contents.push({ role: "user", parts: [{ text: message }] });
+
+        const result = await callGemini(env, contents);
+        const now = new Date().toISOString();
+
+        await env.DB.prepare(
+          "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
+        ).bind(OWNER_ID, message, now, OWNER_ID, result.answer, now).run();
+
+        // Keep the newest 200 messages so the free database does not grow without bound.
+        await env.DB.prepare(
+          "DELETE FROM messages WHERE owner_id = ? AND id NOT IN (SELECT id FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 200)"
+        ).bind(OWNER_ID, OWNER_ID).run();
+
+        return json({ answer: result.answer, model: result.model });
+      } catch (error) {
+        return json({
+          error: "Zhiro could not complete that request. Check your Gemini key, model quota, and database setup.",
+          detail: String(error?.message || error).slice(0, 450),
+        }, 502);
+      }
+    }
+
+    return json({ error: "Not found." }, 404);
+  },
+};

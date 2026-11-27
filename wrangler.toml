@@ -1,0 +1,15 @@
+name = "zhiro-private-assistant"
+main = "src/worker.js"
+compatibility_date = "2026-11-27"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zhiro-memory"
+database_id = "69b42fbf-5390-4c21-975e-1593744be130"
+
+# Add a Cron Trigger later, after the first version is working.
+# Free Workers accounts currently have a limited number of Cron Triggers.
