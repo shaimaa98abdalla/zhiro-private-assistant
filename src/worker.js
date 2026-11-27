@@ -261,6 +261,35 @@ export default {
       }
     }
 
-    return json({ error: "Not found." }, 404);
+    if (url.pathname === "/api/memories" && request.method === "GET") {
+  try {
+    const result = await env.DB.prepare(
+      "SELECT id, category, memory, created_at, updated_at FROM memories WHERE owner_id = ? ORDER BY id DESC LIMIT 100"
+    ).bind(OWNER_ID).all();
+
+    return json({ memories: result.results || [] });
+  } catch (error) {
+    return json({ error: "Could not load saved memories." }, 500);
+  }
+}
+if (url.pathname === "/api/memories" && request.method === "DELETE") {
+  try {
+    const body = await request.json();
+    const id = Number(body.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return json({ error: "Invalid memory ID." }, 400);
+    }
+
+    const result = await env.DB.prepare(
+      "DELETE FROM memories WHERE owner_id = ? AND id = ?"
+    ).bind(OWNER_ID, id).run();
+
+    return json({ success: true, deleted: result.meta.changes > 0 });
+  } catch (error) {
+    return json({ error: "Could not delete memory." }, 500);
+  }
+}
+return json({ error: "Not found." }, 404);
   },
 };
