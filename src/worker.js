@@ -88,11 +88,28 @@ function authorized(request, env) {
   const supplied = request.headers.get("x-zhiro-access-code") || "";
   return Boolean(env.ZHIRO_ACCESS_CODE) && sameSecret(supplied, env.ZHIRO_ACCESS_CODE);
 }
-async function createPayloadHash(payloadText) {
-  const data = new TextEncoder().encode(payloadText);
-  const hash = await crypto.subtle.digest("SHA-256", data);
+async function createPayloadHash(payloadText, env) {
+  // Sign the exact approval payload with a server-side secret.
+  // The access code is already required for every authenticated API request.
+  if (!env.ZHIRO_ACCESS_CODE) {
+    throw new Error("Approval signing secret is not configured.");
+  }
 
-  return Array.from(new Uint8Array(hash))
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.ZHIRO_ACCESS_CODE),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(payloadText)
+  );
+
+  return Array.from(new Uint8Array(signature))
     .map(byte => byte.toString(16).padStart(2, "0"))
     .join("");
 }
@@ -343,7 +360,7 @@ if (payloadText.length > 10000) {
   return json({ error: "Approval payload is too large." }, 400);
 }
 
-const payloadHash = await createPayloadHash(payloadText);
+const payloadHash = await createPayloadHash(payloadText, env);
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -391,7 +408,7 @@ const payloadHash = await createPayloadHash(payloadText);
         const approvals = result.results || [];
 
         for (const approval of approvals) {
-          const currentHash = await createPayloadHash(approval.payload);
+          const currentHash = await createPayloadHash(approval.payload, env);
 
           if (!approval.payload_hash || currentHash !== approval.payload_hash) {
             return json({
@@ -444,7 +461,7 @@ const payloadHash = await createPayloadHash(payloadText);
           return json({ error: "This approval has expired." }, 409);
         }
 
-        const currentHash = await createPayloadHash(approval.payload);
+        const currentHash = await createPayloadHash(approval.payload, env);
 
         if (!approval.payload_hash || currentHash !== approval.payload_hash) {
           return json({
