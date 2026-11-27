@@ -11,5 +11,11 @@ binding = "DB"
 database_name = "zhiro-memory"
 database_id = "69b42fbf-5390-4c21-975e-1593744be130"
 
+# Cloudflare Workers Builds preview deployments use an isolated D1 database.
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "zhiro-preview"
+database_id = "96f5add1-3d76-430e-8ca3-079ae867649e"
+
 # Add a Cron Trigger later, after the first version is working.
 # Free Workers accounts currently have a limited number of Cron Triggers.
