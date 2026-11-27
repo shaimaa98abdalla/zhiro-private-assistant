@@ -84,6 +84,7 @@
         <button class="smallbtn" id="speak">🔊 Read last reply</button>
         <button class="smallbtn" id="stop">■ Stop voice</button>
         <button class="smallbtn" id="memories">🧠 My Memories</button>
+        <button class="smallbtn" id="approvals">🛡️ Approval Center</button>
         <span class="hint">Your Gemini key stays on the server.</span>
       </div>
     </section>
@@ -93,6 +94,12 @@
   <p class="sub">These are the things Zhiro remembers about you.</p>
   <div id="memoryList">Loading memories…</div>
   <button class="smallbtn" id="closeMemories">Close</button>
+</div>
+  <div id="approvalPanel" class="hidden" style="background:#121d30;border:1px solid #26364e;border-radius:16px;padding:16px;margin:12px 0">
+  <h2>🛡️ Zhiro's Approval Center</h2>
+  <p class="sub">Review actions waiting for your permission.</p>
+  <div id="approvalList">Loading approvals…</div>
+  <button class="smallbtn" id="closeApprovals">Close</button>
 </div>
 <script>
 (() => {
@@ -210,6 +217,67 @@ item.append(title, content, edit, remove);
     $("memoryList").textContent = error.message;
   }
 }
+  async function loadApprovals() {
+  $("approvalPanel").classList.remove("hidden");
+  $("approvalList").textContent = "Loading approvals…";
+
+  try {
+    const data = await api("/api/approvals");
+    const list = $("approvalList");
+    list.replaceChildren();
+
+    if (!data.approvals || data.approvals.length === 0) {
+      list.textContent = "No pending approvals.";
+      return;
+    }
+
+    data.approvals.forEach(approval => {
+      const item = document.createElement("div");
+      item.style.cssText = "padding:12px;border-bottom:1px solid #26364e";
+
+      const title = document.createElement("strong");
+      title.textContent = approval.action_type;
+
+      const description = document.createElement("p");
+      description.textContent = approval.description;
+
+      const expiry = document.createElement("p");
+      expiry.textContent = "Expires: " + new Date(approval.expires_at).toLocaleString();
+
+      const approve = document.createElement("button");
+      approve.className = "smallbtn";
+      approve.textContent = "Approve";
+
+      const reject = document.createElement("button");
+      reject.className = "smallbtn";
+      reject.textContent = "Reject";
+
+      async function decide(decision) {
+        try {
+          await api("/api/approvals/decision", {
+            method: "POST",
+            body: JSON.stringify({
+              id: approval.id,
+              decision
+            })
+          });
+
+          await loadApprovals();
+        } catch (error) {
+          status(error.message, true);
+        }
+      }
+
+      approve.addEventListener("click", () => decide("approved"));
+      reject.addEventListener("click", () => decide("rejected"));
+
+      item.append(title, description, expiry, approve, reject);
+      list.appendChild(item);
+    });
+  } catch (error) {
+    $("approvalList").textContent = error.message;
+  }
+}
   async function unlock() {
     code = $("accessCode").value.trim();
     if (!code) { $("loginError").textContent = "Enter your access code."; return; }
@@ -302,6 +370,11 @@ function readLast() {
     speechSynthesis.speak(utterance);
   }
 $("memories").addEventListener("click", loadMemories);
+$("approvals").addEventListener("click", loadApprovals);
+
+$("closeApprovals").addEventListener("click", () => {
+  $("approvalPanel").classList.add("hidden");
+});  
 
 $("closeMemories").addEventListener("click", () => {
   $("memoryPanel").classList.add("hidden");
