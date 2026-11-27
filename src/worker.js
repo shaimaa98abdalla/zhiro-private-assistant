@@ -190,14 +190,14 @@ writing, planning, technology, and everyday tasks.`
           maxOutputTokens: options.jsonMode ? 1200 : options.webResearch ? 1800 : 1200,
           ...(options.jsonMode ? {
             responseMimeType: "application/json",
-            responseSchema: {
-              type: "OBJECT",
+            responseJsonSchema: {
+              type: "object",
               properties: {
-                ready: { type: "BOOLEAN" },
-                action_type: { type: "STRING" },
-                description: { type: "STRING" },
-                payload_json: { type: "STRING" },
-                missing_information: { type: "ARRAY", items: { type: "STRING" } }
+                ready: { type: "boolean" },
+                action_type: { type: "string" },
+                description: { type: "string" },
+                payload_json: { type: "string" },
+                missing_information: { type: "array", items: { type: "string" } }
               },
               required: ["ready", "action_type", "description", "payload_json", "missing_information"]
             }
