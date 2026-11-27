@@ -179,7 +179,31 @@
         }
       });
 
-      item.append(title, content, remove);
+      const edit = document.createElement("button");
+edit.className = "smallbtn";
+edit.textContent = "Edit";
+
+edit.addEventListener("click", async () => {
+  const updated = prompt("Edit this memory:", memory.memory);
+
+  if (updated === null || !updated.trim()) return;
+
+  try {
+    await api("/api/memories", {
+      method: "PUT",
+      body: JSON.stringify({
+        id: memory.id,
+        memory: updated.trim()
+      })
+    });
+
+    await loadMemories();
+  } catch (error) {
+    status(error.message, true);
+  }
+});
+
+item.append(title, content, edit, remove);
       list.appendChild(item);
     });
   } catch (error) {
