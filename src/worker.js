@@ -361,6 +361,21 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
     return json({ error: "Could not create approval request." }, 500);
   }
 }
+    if (url.pathname === "/api/approvals" && request.method === "GET") {
+  try {
+    const result = await env.DB.prepare(
+      `SELECT id, action_type, description, status, created_at, expires_at
+       FROM approvals
+       WHERE owner_id = ? AND status = 'pending'
+       ORDER BY id DESC
+       LIMIT 50`
+    ).bind(OWNER_ID).all();
+
+    return json({ approvals: result.results || [] });
+  } catch (error) {
+    return json({ error: "Could not load approvals." }, 500);
+  }
+}
     return json({ error: "Not found." }, 404);
   },
 };
