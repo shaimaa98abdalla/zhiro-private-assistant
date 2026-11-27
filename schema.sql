@@ -22,3 +22,22 @@ CREATE TABLE IF NOT EXISTS memories (
 
 CREATE INDEX IF NOT EXISTS idx_memories_owner_id
 ON memories(owner_id, id DESC);
+
+-- Supervised-action approval requests
+CREATE TABLE IF NOT EXISTS approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id TEXT NOT NULL,
+  action_type TEXT NOT NULL,
+  description TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  payload_hash TEXT,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected', 'expired', 'executed')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  approved_at TEXT,
+  executed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_approvals_owner_status
+ON approvals(owner_id, status, id DESC);
