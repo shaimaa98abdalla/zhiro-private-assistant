@@ -83,11 +83,17 @@
         <button class="smallbtn" id="mic">🎙 Speak</button>
         <button class="smallbtn" id="speak">🔊 Read last reply</button>
         <button class="smallbtn" id="stop">■ Stop voice</button>
+        <button class="smallbtn" id="memories">🧠 My Memories</button>
         <span class="hint">Your Gemini key stays on the server.</span>
       </div>
     </section>
   </div>
-
+<div id="memoryPanel" class="hidden" style="background:#121d30;border:1px solid #26364e;border-radius:16px;padding:16px;margin:12px 0">
+  <h2>🧠 Zhiro's Memories</h2>
+  <p class="sub">These are the things Zhiro remembers about you.</p>
+  <div id="memoryList">Loading memories…</div>
+  <button class="smallbtn" id="closeMemories">Close</button>
+</div>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -131,6 +137,55 @@
       }
     } catch (e) { status(e.message, true); }
   }
+  async function loadMemories() {
+  $("memoryPanel").classList.remove("hidden");
+  $("memoryList").textContent = "Loading memories…";
+
+  try {
+    const data = await api("/api/memories");
+    const list = $("memoryList");
+    list.replaceChildren();
+
+    if (!data.memories || data.memories.length === 0) {
+      list.textContent = "No saved memories yet.";
+      return;
+    }
+
+    data.memories.forEach(memory => {
+      const item = document.createElement("div");
+      item.style.cssText = "padding:12px;border-bottom:1px solid #26364e";
+
+      const title = document.createElement("strong");
+      title.textContent = memory.category;
+
+      const content = document.createElement("p");
+      content.textContent = memory.memory;
+
+      const remove = document.createElement("button");
+      remove.className = "smallbtn";
+      remove.textContent = "Delete";
+
+      remove.addEventListener("click", async () => {
+        if (!confirm("Delete this memory?")) return;
+
+        try {
+          await api("/api/memories", {
+            method: "DELETE",
+            body: JSON.stringify({ id: memory.id })
+          });
+          await loadMemories();
+        } catch (error) {
+          status(error.message, true);
+        }
+      });
+
+      item.append(title, content, remove);
+      list.appendChild(item);
+    });
+  } catch (error) {
+    $("memoryList").textContent = error.message;
+  }
+}
   async function unlock() {
     code = $("accessCode").value.trim();
     if (!code) { $("loginError").textContent = "Enter your access code."; return; }
@@ -222,7 +277,11 @@ function readLast() {
 
     speechSynthesis.speak(utterance);
   }
+$("memories").addEventListener("click", loadMemories);
 
+$("closeMemories").addEventListener("click", () => {
+  $("memoryPanel").classList.add("hidden");
+});
   $("unlock").addEventListener("click", unlock);
   $("accessCode").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
   $("send").addEventListener("click", sendMessage);
