@@ -70,16 +70,6 @@ async function rememberPreferenceFromMessage(env, message) {
 }
 
 
-  const existing = await env.DB.prepare(
-    "SELECT id FROM memories WHERE owner_id = ? AND memory = ? LIMIT 1"
-  ).bind(OWNER_ID, text).first();
-
-  if (existing) return false;
-
-  await saveMemory(env, text, category);
-  return true;
-}
-
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
