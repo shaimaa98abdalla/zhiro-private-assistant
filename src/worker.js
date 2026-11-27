@@ -114,7 +114,7 @@ async function createPayloadHash(payloadText, env) {
     .join("");
 }
 
-async function callGemini(env, contents) {
+async function callGemini(env, contents, options = {}) {
     const memories = await loadMemories(env);
 
   const memoryContext = memories.length
@@ -185,17 +185,33 @@ writing, planning, technology, and everyday tasks.`
 
 
         contents,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
+        generationConfig: { temperature: options.webResearch ? 1.0 : 0.7, maxOutputTokens: options.webResearch ? 1800 : 1200 },
+        ...(options.webResearch ? { tools: [{ google_search: {} }] } : {})
       }),
     });
 
     if (response.ok) {
       const data = await response.json();
-      const answer = data?.candidates?.[0]?.content?.parts
+      const candidate = data?.candidates?.[0];
+      const answer = candidate?.content?.parts
         ?.map(part => part.text || "")
         .join("")
         .trim();
-      if (answer) return { answer, model: models[i] };
+      if (answer) {
+        const grounding = candidate?.groundingMetadata || {};
+        const sources = (grounding.groundingChunks || [])
+          .map(chunk => chunk.web)
+          .filter(web => web && typeof web.uri === "string" && web.uri.startsWith("https://"))
+          .map(web => ({ title: String(web.title || web.uri), url: web.uri }))
+          .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
+          .slice(0, 10);
+        return {
+          answer,
+          model: models[i],
+          sources,
+          searchSuggestionsHtml: grounding.searchEntryPoint?.renderedContent || ""
+        };
+      }
       lastError = "Gemini returned an empty response.";
       break;
     }
@@ -282,6 +298,48 @@ export default {
         return json({
           error: "Zhiro could not complete that request. Check your Gemini key, model quota, and database setup.",
           detail: String(error?.message || error).slice(0, 450),
+        }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/research" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const message = String(body.message || "").trim();
+        if (!message) return json({ error: "Please enter a research question." }, 400);
+        if (message.length > 4000) return json({ error: "Please keep research questions under 4,000 characters." }, 413);
+
+        const prior = await env.DB.prepare(
+          "SELECT role, content FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 10"
+        ).bind(OWNER_ID).all();
+        const contents = (prior.results || []).reverse().map(row => ({
+          role: row.role,
+          parts: [{ text: row.content }]
+        }));
+        contents.push({
+          role: "user",
+          parts: [{ text: "Research this question using current web sources. Clearly distinguish verified facts from uncertainty, and cite sources in the answer: " + message }]
+        });
+
+        const result = await callGemini(env, contents, { webResearch: true });
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
+        ).bind(OWNER_ID, message, now, OWNER_ID, result.answer, now).run();
+        await env.DB.prepare(
+          "DELETE FROM messages WHERE owner_id = ? AND id NOT IN (SELECT id FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 200)"
+        ).bind(OWNER_ID, OWNER_ID).run();
+
+        return json({
+          answer: result.answer,
+          model: result.model,
+          sources: result.sources || [],
+          search_suggestions_html: result.searchSuggestionsHtml || ""
+        });
+      } catch (error) {
+        return json({
+          error: "Zhiro could not complete the web research. Check your Gemini key, model quota, and Google Search grounding availability.",
+          detail: String(error?.message || error).slice(0, 350)
         }, 502);
       }
     }
