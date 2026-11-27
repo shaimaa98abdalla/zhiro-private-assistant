@@ -225,8 +225,7 @@ writing, planning, technology, and everyday tasks.`
         return {
           answer,
           model: models[i],
-          sources,
-          searchSuggestionsHtml: grounding.searchEntryPoint?.renderedContent || ""
+          sources
         };
       }
       lastError = "Gemini returned an empty response.";
@@ -350,8 +349,7 @@ export default {
         return json({
           answer: result.answer,
           model: result.model,
-          sources: result.sources || [],
-          search_suggestions_html: result.searchSuggestionsHtml || ""
+          sources: result.sources || []
         });
       } catch (error) {
         return json({
@@ -443,12 +441,23 @@ ${message}`
           return json({ error: "Zhiro returned an incomplete action proposal." }, 502);
         }
 
+        const missingInformation = proposal.missing_information
+          .filter(item => typeof item === "string" && item.trim())
+          .slice(0, 10);
+
         if (!proposal.ready) {
           return json({
             ready: false,
-            missing_information: proposal.missing_information.slice(0, 10),
+            missing_information: missingInformation,
             message: "No approval was created. Please clarify the missing details first."
           });
+        }
+
+        // Never create an approval if the model says essential details are still missing.
+        if (missingInformation.length > 0) {
+          return json({
+            error: "Zhiro identified missing details but marked the proposal ready. No approval was created."
+          }, 502);
         }
 
         const actionType = String(proposal.action_type || "").trim();
