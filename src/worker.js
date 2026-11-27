@@ -185,7 +185,24 @@ writing, planning, technology, and everyday tasks.`
 
 
         contents,
-        generationConfig: { temperature: options.webResearch ? 1.0 : 0.7, maxOutputTokens: options.webResearch ? 1800 : 1200 },
+        generationConfig: {
+          temperature: options.webResearch ? 1.0 : options.jsonMode ? 0.2 : 0.7,
+          maxOutputTokens: options.jsonMode ? 1200 : options.webResearch ? 1800 : 1200,
+          ...(options.jsonMode ? {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                ready: { type: "BOOLEAN" },
+                action_type: { type: "STRING" },
+                description: { type: "STRING" },
+                payload_json: { type: "STRING" },
+                missing_information: { type: "ARRAY", items: { type: "STRING" } }
+              },
+              required: ["ready", "action_type", "description", "payload_json", "missing_information"]
+            }
+          } : {})
+        },
         ...(options.webResearch ? { tools: [{ googleSearch: {} }] } : {})
       }),
     });
@@ -392,6 +409,98 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
     return json({ error: "Could not update memory." }, 500);
   }
 }
+    if (url.pathname === "/api/prepare-approval" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const message = String(body.message || "").trim();
+        if (!message) return json({ error: "Describe the action you want Zhiro to prepare." }, 400);
+        if (message.length > 4000) return json({ error: "Please keep the request under 4,000 characters." }, 413);
+
+        const contents = [{
+          role: "user",
+          parts: [{
+            text: `Prepare an approval request from the owner's instruction below.
+Return ready=false and list missing_information if any essential detail is missing or ambiguous.
+Do not invent names, email addresses, dates, amounts, recipients, or other consequential details.
+If the instruction is only asking for information, advice, or a draft with no external action, return ready=false and explain that no approval is needed.
+If ready=true, create a concise action_type, a clear description, and payload_json as a valid JSON object string containing the exact proposed action details.
+This system does NOT execute actions. The approval will only be recorded for review.
+Owner's instruction:
+${message}`
+          }]
+        }];
+
+        const result = await callGemini(env, contents, { jsonMode: true });
+        let proposal;
+        try {
+          proposal = JSON.parse(result.answer);
+        } catch {
+          return json({ error: "Zhiro returned an invalid action proposal. Please try again." }, 502);
+        }
+
+        if (!proposal || typeof proposal.ready !== "boolean" ||
+            !Array.isArray(proposal.missing_information)) {
+          return json({ error: "Zhiro returned an incomplete action proposal." }, 502);
+        }
+
+        if (!proposal.ready) {
+          return json({
+            ready: false,
+            missing_information: proposal.missing_information.slice(0, 10),
+            message: "No approval was created. Please clarify the missing details first."
+          });
+        }
+
+        const actionType = String(proposal.action_type || "").trim();
+        const description = String(proposal.description || "").trim();
+        let payload;
+        try {
+          payload = JSON.parse(String(proposal.payload_json || ""));
+        } catch {
+          return json({ error: "The proposed action details were not valid JSON. No approval was created." }, 502);
+        }
+
+        if (!actionType || actionType.length > 100 ||
+            !description || description.length > 500 ||
+            !payload || typeof payload !== "object" || Array.isArray(payload)) {
+          return json({ error: "The proposed action was incomplete. No approval was created." }, 502);
+        }
+
+        const payloadText = JSON.stringify(payload);
+        if (payloadText.length > 10000) {
+          return json({ error: "The proposed action details are too large. No approval was created." }, 400);
+        }
+
+        const payloadHash = await createPayloadHash(payloadText, env);
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        const inserted = await env.DB.prepare(
+          `INSERT INTO approvals
+           (owner_id, action_type, description, payload, payload_hash, status, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`
+        ).bind(
+          OWNER_ID, actionType, description, payloadText, payloadHash,
+          now.toISOString(), expiresAt.toISOString()
+        ).run();
+
+        return json({
+          ready: true,
+          success: true,
+          approval_id: inserted.meta.last_row_id,
+          status: "pending",
+          expires_at: expiresAt.toISOString(),
+          action_type: actionType,
+          description,
+          payload
+        });
+      } catch (error) {
+        return json({
+          error: "Could not prepare the approval request.",
+          detail: String(error?.message || error).slice(0, 350)
+        }, 502);
+      }
+    }
+
     if (url.pathname === "/api/approvals" && request.method === "POST") {
   try {
     const body = await request.json();
