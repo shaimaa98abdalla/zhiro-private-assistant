@@ -88,6 +88,14 @@ function authorized(request, env) {
   const supplied = request.headers.get("x-zhiro-access-code") || "";
   return Boolean(env.ZHIRO_ACCESS_CODE) && sameSecret(supplied, env.ZHIRO_ACCESS_CODE);
 }
+async function createPayloadHash(payloadText) {
+  const data = new TextEncoder().encode(payloadText);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+
+  return Array.from(new Uint8Array(hash))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 async function callGemini(env, contents) {
     const memories = await loadMemories(env);
@@ -329,27 +337,30 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
       return json({ error: "Invalid approval request." }, 400);
     }
 
-    const payloadText = JSON.stringify(payload);
+const payloadText = JSON.stringify(payload);
 
-    if (payloadText.length > 10000) {
-      return json({ error: "Approval payload is too large." }, 400);
-    }
+if (payloadText.length > 10000) {
+  return json({ error: "Approval payload is too large." }, 400);
+}
+
+const payloadHash = await createPayloadHash(payloadText);
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
     const result = await env.DB.prepare(
-      `INSERT INTO approvals
-       (owner_id, action_type, description, payload, status, created_at, expires_at)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?)`
-    ).bind(
-      OWNER_ID,
-      actionType,
-      description,
-      payloadText,
-      now.toISOString(),
-      expiresAt.toISOString()
-    ).run();
+     `INSERT INTO approvals
+ (owner_id, action_type, description, payload, payload_hash, status, created_at, expires_at)
+ VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`
+   ).bind(
+  OWNER_ID,
+  actionType,
+  description,
+  payloadText,
+  payloadHash,
+  now.toISOString(),
+  expiresAt.toISOString()
+).run();
 
     return json({
       success: true,
@@ -364,14 +375,28 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
     if (url.pathname === "/api/approvals" && request.method === "GET") {
   try {
     const result = await env.DB.prepare(
-      `SELECT id, action_type, description, status, created_at, expires_at
+      `SELECT id, action_type, description, payload, payload_hash, status, created_at, expires_at
        FROM approvals
        WHERE owner_id = ? AND status = 'pending'
        ORDER BY id DESC
        LIMIT 50`
     ).bind(OWNER_ID).all();
 
-    return json({ approvals: result.results || [] });
+    const approvals = result.results || [];
+
+for (const approval of approvals) {
+  const currentHash = await createPayloadHash(approval.payload);
+
+  if (currentHash !== approval.payload_hash) {
+    return json({
+      error: "Security check failed: an approval payload was changed."
+    }, 409);
+  }
+}
+
+return json({
+  approvals: approvals.map(({ payload, payload_hash, ...approval }) => approval)
+});
   } catch (error) {
     return json({ error: "Could not load approvals." }, 500);
   }
