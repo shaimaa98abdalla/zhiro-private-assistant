@@ -134,7 +134,7 @@
       }
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Request failed.");
+    if (!response.ok) throw new Error([data.error || "Request failed.", data.detail].filter(Boolean).join(" — "));
     return data;
   }
   async function loadHistory() {
@@ -360,7 +360,7 @@ item.append(title, content, edit, remove);
       status("Research complete.");
     } catch (error) {
       status(error.message, true);
-      addBubble("assistant", "I couldn't complete the web research. Please try again.");
+      addBubble("assistant", "Research failed: " + error.message);
     } finally {
       $("send").disabled = false;
       $("research").disabled = false;
