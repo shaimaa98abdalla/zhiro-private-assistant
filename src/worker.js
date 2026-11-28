@@ -6,7 +6,7 @@ async function loadMemories(env) {
   const result = await env.DB.prepare(
     "SELECT id, category, memory FROM memories WHERE owner_id = ? ORDER BY id DESC LIMIT 50"
   ).bind(OWNER_ID).all();
-
+ 
   return result.results || [];
 }
 
