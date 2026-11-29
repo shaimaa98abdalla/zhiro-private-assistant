@@ -557,11 +557,27 @@ export default {
 
     if (url.pathname === "/api/chat" && request.method === "POST") {
       try {
-        const parsed = await readJsonBody(request, 64 * 1024);
+        const parsed = await readJsonBody(request, 6 * 1024 * 1024);
         if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
         const body = parsed.body;
         const message = String(body.message || "").trim();
         const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
+        const attachment = body.attachment;
+        let filePart = null;
+        if (attachment !== undefined && attachment !== null) {
+          const allowedMime = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+          const mimeType = String(attachment.mimeType || "");
+          const data = String(attachment.data || "");
+          if (!allowedMime.has(mimeType) || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length > 5600000) {
+            return json({ error: "Unsupported attachment. Use a PDF, JPG, PNG, or WebP file up to 4 MB." }, 400);
+          }
+          let decoded;
+          try { decoded = atob(data); } catch { return json({ error: "The attachment could not be decoded." }, 400); }
+          if (!decoded.length || decoded.length > 4 * 1024 * 1024) {
+            return json({ error: "Attachments must be no larger than 4 MB." }, 413);
+          }
+          filePart = { inlineData: { mimeType, data } };
+        }
         const requestedAgent = String(body.agent || "auto").trim().toLowerCase();
         const allowedAgents = new Set(Object.keys(AGENT_PROFILES));
         const agent = allowedAgents.has(requestedAgent) ? requestedAgent : "auto";
@@ -592,7 +608,9 @@ export default {
           parts: [{ text: row.content }],
         }));
         const found = await research(env, displayMessage);
-        contents.push({ role: "user", parts: [{ text: message + evidenceText(found) }] });
+        const userParts = [{ text: message + evidenceText(found) }];
+        if (filePart) userParts.push(filePart);
+        contents.push({ role: "user", parts: userParts });
 
         const result = await callGemini(env, contents, { agent });
         const routed = agent === "auto" ? extractAutoSpecialist(result.answer) : { agent, answer: result.answer };
