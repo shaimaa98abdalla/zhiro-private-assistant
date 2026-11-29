@@ -540,14 +540,14 @@ $("closeMemories").addEventListener("click", () => {
       const xml = xmlDocument(source);
       return Array.from(xml.getElementsByTagNameNS("*", "p"))
         .map(p => Array.from(p.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join(""))
-        .filter(Boolean).join("\\n");
+        .filter(Boolean).join("\n");
     }
     const sharedSource = await readEntry("xl/sharedStrings.xml");
     const shared = sharedSource ? Array.from(xmlDocument(sharedSource).getElementsByTagNameNS("*", "si"))
       .map(si => Array.from(si.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join("")) : [];
     const sheets = Array.from(entries.keys())
-      .filter(name => /^xl\\/worksheets\\/sheet\\d+\\.xml$/.test(name))
-      .sort((a,b) => Number(a.match(/sheet(\\d+)/)[1]) - Number(b.match(/sheet(\\d+)/)[1]));
+      .filter(name => name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"))
+      .sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
     if (!sheets.length) throw new Error("The spreadsheet has no readable worksheets.");
     const output = [];
     for (const sheetName of sheets) {
@@ -562,7 +562,7 @@ $("closeMemories").addEventListener("click", () => {
         if (values.some(value => value !== "")) output.push(values.join(" | "));
       }
     }
-    return output.join("\\n");
+    return output.join("\n");
   }
   $("fileInput").addEventListener("change", async event => {
     const file = event.target.files?.[0];
