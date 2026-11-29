@@ -279,7 +279,7 @@ function finishAnswer(answer, found) {
 }
 
 async function callGemini(env, contents, options = {}) {
-    const memories = await loadMemories(env);
+    const memories = options.webResearch ? [] : await loadMemories(env);
 
   // Newest first, limited by size so the prompt stays small.
   let used = 0;
