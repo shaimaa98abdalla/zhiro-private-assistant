@@ -136,7 +136,7 @@ const AUTO_ROUTING_GUIDANCE = `AUTO SPECIALIST ROUTING:\n- Choose the single bes
 
 function extractAutoSpecialist(answer) {
   const allowed = new Set(Object.keys(AGENT_PROFILES).filter(id => id !== "auto"));
-  const match = String(answer || "").match(/^\\s*SPECIALIST\\s*:\\s*([a-z]+)\\s*\\r?\\n/i);
+  const match = String(answer || "").match(/^\s*SPECIALIST\s*:\s*([a-z]+)\s*\r?\n/i);
   if (!match) return { agent: "auto", answer };
   const selected = match[1].toLowerCase();
   if (!allowed.has(selected)) return { agent: "auto", answer };
