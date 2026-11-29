@@ -1,4 +1,4 @@
-const CACHE_NAME = "zhiro-shell-v1";
+const CACHE_NAME = "zhiro-shell-v2";
 const SHELL_FILES = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", event => {
