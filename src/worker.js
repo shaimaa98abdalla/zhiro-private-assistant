@@ -375,7 +375,7 @@ export default {
         if (!message) return json({ error: "Please type or dictate a message." }, 400);
         if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
         await rememberPreferenceFromMessage(env, message);
-        const decisionMatch = message.match(/^\\s*(approve|confirm|reject|deny)\\s*#?(\\d+)\\s*$/i);
+        const decisionMatch = message.match(/^\s*(approve|confirm|reject|deny)\s*#?(\d+)\s*$/i);
         if (decisionMatch) {
           const id = Number(decisionMatch[2]);
           const decision = /^(approve|confirm)$/i.test(decisionMatch[1]) ? "approved" : "rejected";
