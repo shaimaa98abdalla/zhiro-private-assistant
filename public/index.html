@@ -25,7 +25,7 @@
     .composer{position:sticky;bottom:0;background:rgba(11,18,32,.94);padding:12px 0 6px}
     .entry{display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
     textarea{flex:1;resize:vertical;min-height:48px;max-height:160px;background:transparent;border:0;outline:0;color:var(--text);padding:10px;font:inherit}
-    button{cursor:pointer}.send{background:var(--accent);color:#092019;border:0;border-radius:12px;padding:0 18px;font-weight:750}
+    button{cursor:pointer}.send{background:var(--accent);color:#092019;border:0;border-radius:12px;padding:0 18px;font-weight:750}.team-send{background:#263d59;color:var(--text);border:1px solid #45627f;border-radius:12px;padding:0 14px;font-weight:750}
     .tools{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
     .hint{font-size:12px;color:var(--muted);margin-left:auto}
     #status{font-size:13px;color:var(--muted);min-height:20px;padding:0 3px}
@@ -90,7 +90,7 @@
     <section class="composer">
       <div class="entry">
         <textarea id="message" rows="2" placeholder="Message Zhiro…"></textarea>
-        <button class="send" id="send">Send</button>
+        <button class="send" id="send">Send</button>\n        <button class="team-send" id="teamSend" title="Run three specialist workers concurrently">Team</button>
       </div>
       <div class="tools">
         <button class="smallbtn" id="mic">🎙 Speak</button>
@@ -351,6 +351,32 @@ item.append(title, content, edit, remove);
       addBubble("assistant", "I couldn't complete that request. Please check the error message below and try again.");
     } finally { $("send").disabled = false; }
   }
+  async function sendTeamMessage() {
+    const text = $("message").value.trim();
+    if (!text) return;
+    $("message").value = "";
+    addBubble("user", text);
+    status("Zhiro is coordinating 3 workers in parallel… this uses more Gemini requests.");
+    $("send").disabled = true;
+    $("teamSend").disabled = true;
+    try {
+      const data = await api("/api/team", {
+        method: "POST",
+        body: JSON.stringify({ message: text })
+      });
+      lastReply = data.answer || "";
+      const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
+      const failed = (data.workers || []).filter(worker => worker.status === "failed").map(worker => worker.label);
+      addBubble("assistant", lastReply, "Intelligence Team · " + (done.join(" + ") || "Team"));
+      status(failed.length ? "Team completed partially. Not completed: " + failed.join(", ") : "Team completed: " + done.join(" · "));
+    } catch (e) {
+      status(e.message, true);
+      addBubble("assistant", "The team could not complete this task. Your normal Send option is still available.");
+    } finally {
+      $("send").disabled = false;
+      $("teamSend").disabled = false;
+    }
+  }
   function startMic() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -423,7 +449,7 @@ $("closeMemories").addEventListener("click", () => {
 });
   $("unlock").addEventListener("click", unlock);
   $("accessCode").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
-  $("send").addEventListener("click", sendMessage);
+  $("send").addEventListener("click", sendMessage);\n  $("teamSend").addEventListener("click", sendTeamMessage);
   $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
   $("mic").addEventListener("click", startMic);
   $("speak").addEventListener("click", readLast);
