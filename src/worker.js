@@ -1,5 +1,6 @@
 const PRIMARY_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_MODEL = "gemini-3.8-flash";
+const SEARCH_MODEL = "gemini-3.8-flash";
 const OWNER_ID = "owner"; // Single-owner starter. Do not change this for a multi-user app.
 
 async function loadMemories(env) {
@@ -221,13 +222,16 @@ function extractAutoSpecialist(answer) {
 
 const CUT_OFF_NOTICE = "\n\n⚠️ Reply cut off. Ask me to continue. · الرد غير مكتمل · وەڵامەکە تەواو نەبوو";
 
-// ---- Live web research (SearXNG). No paid search API key is required. ----
+// ---- Live web research through Gemini Google Search grounding. ----
 const RESEARCH_REQUEST = /\bresearch\b|\binvestigat|\bdeep dive\b|\b(search|browse) (the )?(web|internet|online)\b|\bsearch for\b|\blook (it |this )?up\b|\blatest\b|\bup[- ]to[- ]date\b|\bcurrent (news|events|price|version|developments)\b|\bnews (about|on)\b|\btoday'?s news\b|\bwith sources\b|\bcite sources\b|ابحث|بحث عن|مع المصادر|أحدث|آخر الأخبار|توێژینەوە|لێکۆڵینەوە|بگەڕێ|گەڕان بکە|نوێترین|دوایین هەواڵ|لەگەڵ سەرچاوە/i;
 const SOURCES_MARK = "🔎 Web sources:";
 
 async function searchWeb(env, query) {
-  // Gemini 2.5 Flash supports Google Search grounding on the free tier.
+  // Gemini 3.x Search grounding requires a billing-enabled API project.
   // Only the explicit research query is sent; chat history and saved memories are not.
+  if (env.GEMINI_SEARCH_ENABLED !== "true") {
+    return { problem: "Live web research is disabled. The owner must enable Gemini Google Search grounding in Preview after reviewing Google API pricing and quota settings." };
+  }
   try {
     const result = await callGemini(env, [{
       role: "user",
@@ -289,7 +293,7 @@ async function callGemini(env, contents, options = {}) {
     ? "\n\nLONG-TERM MEMORIES ABOUT SHAIMAA:\n" +
       recalled.map((m, i) => `${i + 1}. [${m.category}] ${m.memory}`).join("\n")
     : "\n\nNo long-term memories have been saved yet.";
-  const models = options.webResearch ? ["gemini-2.5-flash"] : [PRIMARY_MODEL, FALLBACK_MODEL];
+  const models = options.webResearch ? [SEARCH_MODEL] : [PRIMARY_MODEL, FALLBACK_MODEL];
   let lastError = "Gemini request failed.";
   for (let i = 0; i < models.length; i++) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent`;
