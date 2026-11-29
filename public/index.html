@@ -346,17 +346,51 @@ item.append(title, content, edit, remove);
     $("approvalList").textContent = error.message;
   }
 }
+  let offlineShell = false;
+  function enterOfflineShell() {
+    offlineShell = true;
+    code = "";
+    sessionStorage.removeItem("zhiro_code");
+    $("login").classList.add("hidden");
+    $("send").disabled = true;
+    $("attach").disabled = true;
+    $("fileInput").disabled = true;
+    $("memories").disabled = true;
+    $("mic").disabled = true;
+    $("speak").disabled = true;
+    $("stop").disabled = true;
+    $("message").disabled = true;
+    $("message").placeholder = "Connect to the internet to chat with Zhiro…";
+    $("fileLabel").textContent = "";
+    status("Offline app shell: your interface is available. Connect to the internet and sign in to use Zhiro's private features.");
+  }
   async function unlock() {
     code = $("accessCode").value.trim();
     if (!code) { $("loginError").textContent = "Enter your access code."; return; }
     try {
       await api("/api/history");
       sessionStorage.setItem("zhiro_code", code);
+      localStorage.setItem("zhiro_offline_shell_authorized", "yes");
+      offlineShell = false;
       $("login").classList.add("hidden");
       $("loginError").textContent = "";
+      $("send").disabled = false;
+      $("attach").disabled = false;
+      $("fileInput").disabled = false;
+      $("memories").disabled = false;
+      $("mic").disabled = false;
+      $("speak").disabled = false;
+      $("stop").disabled = false;
+      $("message").disabled = false;
+      $("message").placeholder = "Message Zhiro…";
       await loadHistory();
       await loadApprovals();
     } catch (e) {
+      if ((e instanceof TypeError || !navigator.onLine) &&
+          localStorage.getItem("zhiro_offline_shell_authorized") === "yes") {
+        enterOfflineShell();
+        return;
+      }
       $("loginError").textContent = e.message;
       code = "";
     }
@@ -624,15 +658,26 @@ $("closeMemories").addEventListener("click", () => {
   $("speak").addEventListener("click", readLast);
   $("stop").addEventListener("click", () => { if (recognition) recognition.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); status(""); });
   $("lock").addEventListener("click", () => {
-    sessionStorage.removeItem("zhiro_code"); code = "";
+    sessionStorage.removeItem("zhiro_code");
+    localStorage.removeItem("zhiro_offline_shell_authorized");
+    code = "";
     if ("speechSynthesis" in window) speechSynthesis.cancel();
-    location.reload(); // removes chat, memories and approvals from the screen
+    location.reload(); // clears the offline shell authorization and private screen
   });
 
-  if (code) {
+  if (!navigator.onLine &&
+      localStorage.getItem("zhiro_offline_shell_authorized") === "yes") {
+    enterOfflineShell();
+  } else if (code) {
     $("accessCode").value = code;
     unlock();
   }
+
+  window.addEventListener("online", () => {
+    if (!offlineShell) return;
+    offlineShell = false;
+    location.reload(); // require a fresh online sign-in; never restore a cached access code
+  });
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", () => {
