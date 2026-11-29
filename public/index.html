@@ -59,6 +59,18 @@
           <option value="ku-IQ">Kurdish Sorani</option>
           <option value="ar-IQ">Arabic</option>
         </select>
+        <select id="agent" aria-label="Specialist mode" title="Choose a specialist for this message">
+          <option value="auto">Auto specialist</option>
+          <option value="research">Research analyst</option>
+          <option value="engineering">Software engineer</option>
+          <option value="security">Security reviewer</option>
+          <option value="writing">Writer & editor</option>
+          <option value="learning">Patient teacher</option>
+          <option value="planning">Project planner</option>
+          <option value="analysis">Data analyst</option>
+          <option value="design">Product & UX designer</option>
+          <option value="finance">Finance educator</option>
+        </select>
         <button class="smallbtn" id="lock" title="Lock Zhiro">Lock</button>
       </div>
     </header>
@@ -307,7 +319,7 @@ item.append(title, content, edit, remove);
     status("Zhiro is thinking…");
     $("send").disabled = true;
     try {
-      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text})});
+      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent: $("agent").value})});
       lastReply = data.answer || "";
       addBubble("assistant", lastReply);
       status("");
