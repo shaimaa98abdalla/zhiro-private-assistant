@@ -55,3 +55,41 @@ A local-only address such as `http://localhost:8080` will not work from a Cloudf
 3. Test a non-sensitive research question and verify the returned source links.
 4. Test missing endpoint, invalid JSON, HTTP 403/429, and timeout handling.
 5. Keep Production unchanged until Shaimaa explicitly approves a separate Production rollout.
+
+
+## No-cost Windows preview setup (recommended for this test)
+
+The repository includes a ready-to-run local stack in `searxng-local/`:
+
+- SearXNG with JSON output enabled.
+- Caddy reverse proxy requiring HTTP Basic Authentication.
+- A Cloudflare Quick Tunnel to expose only the password-protected proxy.
+- A PowerShell start/stop script. The generated `.env` is git-ignored.
+
+### Start it
+
+1. Install and open Docker Desktop for Windows.
+2. Download this repository branch and open PowerShell in the `searxng-local` folder.
+3. Run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\start.ps1
+```
+
+4. The script creates random local secrets and starts the containers. Copy the displayed `SEARXNG_BASIC_AUTH=zhiro:<random-password>` value securely.
+5. In the Cloudflare Quick Tunnel logs, wait for a URL like `https://random-words.trycloudflare.com`. The Worker endpoint is that URL plus `/search`.
+6. In Cloudflare Dashboard > Workers & Pages > the Zhiro Preview deployment's settings/variables, set:
+   - `SEARXNG_URL` = `https://random-words.trycloudflare.com/search` (plain Preview variable)
+   - `SEARXNG_BASIC_AUTH` = the exact generated `zhiro:<random-password>` value (Preview secret)
+7. Rebuild the Zhiro Preview for this branch, then test a non-sensitive research query.
+
+Never paste the generated password into GitHub, source code, or chat. Do not configure these values on Production.
+
+### Important limits
+
+Cloudflare Quick Tunnels are temporary development tunnels: the hostname changes when the tunnel restarts, it has no uptime guarantee, and it supports up to 200 concurrent in-flight requests. The local computer and Docker Desktop must remain running. If the tunnel restarts, update the Preview `SEARXNG_URL` and rebuild Preview. This is a free proof-of-concept, not reliable always-on hosting. See [Cloudflare Quick Tunnel documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+To stop the stack, run `./stop.ps1` in PowerShell. The local `.env` contains secrets; keep it private and do not delete it unless you intend to generate a new password and secret.
+
+For an always-on deployment, use a named Cloudflare Tunnel and a server you control. A named tunnel requires a domain managed by Cloudflare. Do not use an arbitrary public SearXNG instance for private assistant queries.
