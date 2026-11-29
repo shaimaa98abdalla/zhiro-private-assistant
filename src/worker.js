@@ -445,10 +445,11 @@ export default {
       try {
         const body = await request.json();
         const message = String(body.message || "").trim();
+        const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
         if (!message) return json({ error: "Please describe the task for the team." }, 400);
-        if (message.length > 4000) return json({ error: "Please keep team tasks under 4,000 characters." }, 413);
+        if (message.length > 12000) return json({ error: "Please keep team tasks and attached text under 12,000 characters." }, 413);
 
-        await rememberPreferenceFromMessage(env, message);
+        await rememberPreferenceFromMessage(env, displayMessage);
 
         const prior = await env.DB.prepare(
           "SELECT role, content FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 8"
@@ -456,7 +457,7 @@ export default {
         const transcript = (prior.results || []).reverse()
           .map(row => (row.role === "user" ? "User" : "Zhiro") + ": " + row.content)
           .join("\n");
-        const found = await research(env, message);
+        const found = await research(env, displayMessage);
         const evidence = evidenceText(found);
 
         const taskContext = [
@@ -513,7 +514,7 @@ export default {
         const now = new Date().toISOString();
         await env.DB.prepare(
           "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
-        ).bind(OWNER_ID, message, now, OWNER_ID, teamAnswer, now).run();
+        ).bind(OWNER_ID, displayMessage, now, OWNER_ID, teamAnswer, now).run();
 
         await env.DB.prepare(
           "DELETE FROM messages WHERE owner_id = ? AND id NOT IN (SELECT id FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 200)"
@@ -540,12 +541,13 @@ export default {
       try {
         const body = await request.json();
         const message = String(body.message || "").trim();
+        const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
         const requestedAgent = String(body.agent || "auto").trim().toLowerCase();
         const allowedAgents = new Set(Object.keys(AGENT_PROFILES));
         const agent = allowedAgents.has(requestedAgent) ? requestedAgent : "auto";
         if (!message) return json({ error: "Please type or dictate a message." }, 400);
-        if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
-        await rememberPreferenceFromMessage(env, message);
+        if (message.length > 16000) return json({ error: "Please keep each message and attached text under 16,000 characters." }, 413);
+        await rememberPreferenceFromMessage(env, displayMessage);
         const decisionMatch = message.match(/^\s*(approve|confirm|reject|deny)\s*#?(\d+)\s*$/i);
         if (decisionMatch) {
           const id = Number(decisionMatch[2]);
@@ -569,7 +571,7 @@ export default {
           role: row.role,
           parts: [{ text: row.content }],
         }));
-        const found = await research(env, message);
+        const found = await research(env, displayMessage);
         contents.push({ role: "user", parts: [{ text: message + evidenceText(found) }] });
 
         const result = await callGemini(env, contents, { agent });
@@ -579,7 +581,7 @@ export default {
 
         await env.DB.prepare(
           "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
-        ).bind(OWNER_ID, message, now, OWNER_ID, finalAnswer, now).run();
+        ).bind(OWNER_ID, displayMessage, now, OWNER_ID, finalAnswer, now).run();
 
         // Keep the newest 200 messages so the free database does not grow without bound.
         await env.DB.prepare(
