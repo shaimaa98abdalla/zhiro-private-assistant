@@ -4,7 +4,7 @@ const OWNER_ID = "owner"; // Single-owner starter. Do not change this for a mult
 
 async function loadMemories(env) {
   const result = await env.DB.prepare(
-    "SELECT id, category, memory FROM memories WHERE owner_id = ? ORDER BY id DESC LIMIT 50"
+    "SELECT id, category, memory FROM memories WHERE owner_id = ? ORDER BY id DESC LIMIT 200"
   ).bind(OWNER_ID).all();
  
   return result.results || [];
@@ -26,16 +26,21 @@ async function deleteMemory(env, id) {
 
 
 
+// "Remember that ..." in English, Arabic and Kurdish Sorani.
+const REMEMBER_REQUEST = /^\s*(?:(?:zhiro|ژیرۆ)[\s,،:]+)?(?:(?:please\s+)?remember(?!\s+when\b)|تذكر[يى]?|تذكّر[ي]?|احفظ[ي]?|بیرت\s*بێت|لەبیرت\s*بێت|لە\s*بیرت\s*بێت|بەبیرت\s*بێت)(?=[\s:،,])/i;
+const SENSITIVE = /\b(password|passcode|pin code|access code|api[ _-]?key|secret key|token|credit card|bank account)\b|كلمة السر|كلمة المرور|رمز الدخول|وشەی نهێنی|کۆدی چوونەژوورەوە/i;
+
 async function rememberPreferenceFromMessage(env, message) {
   const text = String(message || "").trim();
 
   if (text.length < 5 || text.length > 500) return false;
 
   // Never save sensitive information.
-  const sensitivePattern =
-    /\b(password|passcode|access code|api key|secret key|token|credit card|bank account)\b/i;
+  if (SENSITIVE.test(text)) return false;
 
-  if (sensitivePattern.test(text)) return false;
+  const explicit = REMEMBER_REQUEST.test(text);
+  // Questions are not memories.
+  if (!explicit && /[?؟]/.test(text)) return false;
 
   // Recognize preferences in English, Arabic and Kurdish Sorani.
   const preferencePattern =
@@ -43,7 +48,7 @@ async function rememberPreferenceFromMessage(env, message) {
     || /أفضل|أفضّل|أحب|لا أحب|أكره|أريد دائماً|من الآن فصاعداً|أفضل أن/.test(text)
     || /حەزم لێیە|پێم خۆشە|حەزم لێی نییە|دەمەوێت|هەمیشە|لە داهاتوودا|لە ئێستاوە/.test(text);
 
-  if (!preferencePattern) return false;
+  if (!explicit && !preferencePattern) return false;
 
   let category = "general";
 
@@ -88,6 +93,77 @@ function authorized(request, env) {
   const supplied = request.headers.get("x-zhiro-access-code") || "";
   return Boolean(env.ZHIRO_ACCESS_CODE) && sameSecret(supplied, env.ZHIRO_ACCESS_CODE);
 }
+// The signature covers everything the owner sees and approves.
+async function signApproval(row, env) {
+  return createPayloadHash(
+    JSON.stringify(["v2", row.action_type, row.description, row.payload, row.expires_at]),
+    env
+  );
+}
+
+async function decideApproval(env, id, decision) {
+  const now = new Date().toISOString();
+  const approval = await env.DB.prepare(
+    "SELECT action_type, description, payload, payload_hash, status, expires_at FROM approvals WHERE owner_id = ? AND id = ? LIMIT 1"
+  ).bind(OWNER_ID, id).first();
+  if (!approval || approval.status !== "pending") {
+    return { error: "Approval not found or already decided." };
+  }
+  if (approval.expires_at <= now) {
+    await env.DB.prepare(
+      "UPDATE approvals SET status = 'expired' WHERE owner_id = ? AND id = ? AND status = 'pending'"
+    ).bind(OWNER_ID, id).run();
+    return { error: "This approval has expired. Nothing was approved." };
+  }
+  if (!approval.payload_hash || (await signApproval(approval, env)) !== approval.payload_hash) {
+    return { error: "Security check failed: approval details changed. Nothing was approved." };
+  }
+  const result = await env.DB.prepare(
+    `UPDATE approvals SET status = ?, approved_at = ?
+     WHERE owner_id = ? AND id = ? AND status = 'pending' AND expires_at > ? AND payload_hash = ?
+     AND payload = ? AND action_type = ? AND description = ? AND expires_at = ?`
+  ).bind(
+    decision, decision === "approved" ? now : null, OWNER_ID, id, now, approval.payload_hash,
+    approval.payload, approval.action_type, approval.description, approval.expires_at
+  ).run();
+  if (!result.meta.changes) return { error: "Approval changed or was already decided. Please refresh." };
+  return { status: decision };
+}
+
+// ---- Limit access-code guessing ----
+const MAX_FAILURES = 10;
+const LOCK_MINUTES = 15;
+
+async function tooManyFailures(env, client) {
+  try {
+    const since = Date.now() - LOCK_MINUTES * 60000;
+    const row = await env.DB.prepare(
+      "SELECT failures FROM auth_failures WHERE client = ? AND window_start > ?"
+    ).bind(client, since).first();
+    return Boolean(row) && row.failures >= MAX_FAILURES;
+  } catch {
+    return false; // table not created yet
+  }
+}
+
+async function recordFailure(env, client) {
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS auth_failures (client TEXT PRIMARY KEY, failures INTEGER NOT NULL, window_start INTEGER NOT NULL)"
+    ).run();
+    const now = Date.now();
+    const since = now - LOCK_MINUTES * 60000;
+    await env.DB.prepare(
+      `INSERT INTO auth_failures (client, failures, window_start) VALUES (?, 1, ?)
+       ON CONFLICT(client) DO UPDATE SET
+         failures = CASE WHEN window_start > ? THEN failures + 1 ELSE 1 END,
+         window_start = CASE WHEN window_start > ? THEN window_start ELSE excluded.window_start END`
+    ).bind(client, now, since, since).run();
+  } catch (error) {
+    console.error("Could not record a failed login");
+  }
+}
+
 async function createPayloadHash(payloadText, env) {
   // Sign the exact approval payload with a server-side secret.
   // The access code is already required for every authenticated API request.
@@ -97,7 +173,7 @@ async function createPayloadHash(payloadText, env) {
 
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(env.ZHIRO_ACCESS_CODE),
+    new TextEncoder().encode(env.APPROVAL_SIGNING_KEY || env.ZHIRO_ACCESS_CODE),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -143,18 +219,27 @@ function extractAutoSpecialist(answer) {
   return { agent: selected, answer: String(answer).slice(match[0].length).trim() };
 }
 
+const CUT_OFF_NOTICE = "\n\n⚠️ Reply cut off. Ask me to continue. · الرد غير مكتمل · وەڵامەکە تەواو نەبوو";
+
 async function callGemini(env, contents, options = {}) {
     const memories = await loadMemories(env);
 
-  const memoryContext = memories.length
+  // Newest first, limited by size so the prompt stays small.
+  let used = 0;
+  const recalled = memories.filter(m => (used += m.memory.length) <= 12000);
+
+  const memoryContext = recalled.length
     ? "\n\nLONG-TERM MEMORIES ABOUT SHAIMAA:\n" +
-      memories.map((m, i) => `${i + 1}. [${m.category}] ${m.memory}`).join("\n")
+      recalled.map((m, i) => `${i + 1}. [${m.category}] ${m.memory}`).join("\n")
     : "\n\nNo long-term memories have been saved yet.";
   const models = [PRIMARY_MODEL, FALLBACK_MODEL];
   let lastError = "Gemini request failed.";
   for (let i = 0; i < models.length; i++) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent`;
-    const response = await fetch(url, {
+    let response;
+    try {
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(45000),
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -215,28 +300,31 @@ writing, planning, technology, and everyday tasks.`
 
 
         contents,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
+        generationConfig: { temperature: 0.7, maxOutputTokens: 4096 }
       }),
     });
+    } catch (error) {
+      lastError = "Gemini did not respond in time or could not be reached.";
+      continue;
+    }
 
     if (response.ok) {
-      const data = await response.json();
-      const answer = data?.candidates?.[0]?.content?.parts
-        ?.map(part => part.text || "")
-        .join("")
-        .trim();
-      if (answer) return { answer, model: models[i] };
+      const data = await response.json().catch(() => null);
+      const candidate = data?.candidates?.[0];
+      let answer = candidate?.content?.parts?.map((part) => part.text || "").join("").trim();
+      if (answer) {
+        if (candidate.finishReason === "MAX_TOKENS") answer += CUT_OFF_NOTICE;
+        return { answer, model: models[i] };
+      }
       lastError = "Gemini returned an empty response.";
-      break;
+      continue;
     }
 
     const detail = await response.text();
-    lastError = `Gemini returned HTTP ${response.status}.`;
-    // Only try the fallback model for rate-limit / quota responses.
-    if (response.status !== 429 || i === models.length - 1) {
-      throw new Error(`${lastError} ${detail.slice(0, 350)}`);
-    }
+    lastError = `Gemini returned HTTP ${response.status}. ${detail.slice(0, 350)}`;
+    if (![429, 500, 502, 503, 504].includes(response.status)) break;
   }
+
   throw new Error(lastError);
 }
 
@@ -263,7 +351,14 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    if (!authorized(request, env)) return json({ error: "Access denied. Enter your private access code." }, 401);
+    const client = request.headers.get("cf-connecting-ip") || "unknown";
+    if (env.DB && await tooManyFailures(env, client)) {
+      return json({ error: "Too many wrong access codes. Wait 15 minutes and try again." }, 429);
+    }
+    if (!authorized(request, env)) {
+      if (env.DB && request.headers.get("x-zhiro-access-code")) await recordFailure(env, client);
+      return json({ error: "Access denied. Enter your private access code." }, 401);
+    }
     if (!env.DB) return json({ error: "Database is not connected yet. Follow the setup guide." }, 503);
 
     if (url.pathname === "/api/history" && request.method === "GET") {
@@ -379,18 +474,13 @@ export default {
         if (decisionMatch) {
           const id = Number(decisionMatch[2]);
           const decision = /^(approve|confirm)$/i.test(decisionMatch[1]) ? "approved" : "rejected";
+          const outcome = await decideApproval(env, id, decision);
+          // Status 200 so the interface can show the explanation.
+          if (outcome.error) return json({ answer: outcome.error, approvalDecision: true });
+          const answer = decision === "approved"
+            ? "Approval #" + id + " is approved for its exact recorded action. Approval alone does not execute the action."
+            : "Approval #" + id + " is rejected. The action must not be executed.";
           const now = new Date().toISOString();
-          const approval = await env.DB.prepare("SELECT payload, payload_hash, status, expires_at FROM approvals WHERE owner_id = ? AND id = ? LIMIT 1").bind(OWNER_ID, id).first();
-          if (!approval || approval.status !== "pending") return json({ answer: "That approval is not pending. Nothing was changed.", approvalDecision: true }, 409);
-          if (approval.expires_at <= now) {
-            await env.DB.prepare("UPDATE approvals SET status = 'expired' WHERE owner_id = ? AND id = ? AND status = 'pending'").bind(OWNER_ID, id).run();
-            return json({ answer: "That approval has expired. Nothing was approved.", approvalDecision: true }, 409);
-          }
-          const currentHash = await createPayloadHash(approval.payload, env);
-          if (!approval.payload_hash || currentHash !== approval.payload_hash) return json({ error: "Security check failed: approval details changed. Nothing was approved." }, 409);
-          const updated = await env.DB.prepare("UPDATE approvals SET status = ?, approved_at = ? WHERE owner_id = ? AND id = ? AND status = 'pending' AND expires_at > ? AND payload_hash = ? AND payload = ?").bind(decision, decision === "approved" ? now : null, OWNER_ID, id, now, approval.payload_hash, approval.payload).run();
-          if (!updated.meta.changes) return json({ error: "Approval changed or was already decided. Nothing was approved." }, 409);
-          const answer = decision === "approved" ? "Approval #" + id + " is approved for its exact recorded action. Approval alone does not execute the action." : "Approval #" + id + " is rejected. The action must not be executed.";
           await env.DB.prepare("INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)").bind(OWNER_ID, message, now, OWNER_ID, answer, now).run();
           return json({ answer, approvalDecision: true, approval_id: id, status: decision });
         }
@@ -502,10 +592,14 @@ if (payloadText.length > 10000) {
   return json({ error: "Approval payload is too large." }, 400);
 }
 
-const payloadHash = await createPayloadHash(payloadText, env);
+
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    const payloadHash = await signApproval({
+      action_type: actionType, description, payload: payloadText, expires_at: expiresAt.toISOString()
+    }, env);
 
     const result = await env.DB.prepare(
      `INSERT INTO approvals
@@ -549,26 +643,23 @@ const payloadHash = await createPayloadHash(payloadText, env);
 
         const approvals = result.results || [];
 
+        const valid = [];
+        let invalid = 0;
         for (const approval of approvals) {
-          const currentHash = await createPayloadHash(approval.payload, env);
-
-          if (!approval.payload_hash || currentHash !== approval.payload_hash) {
-            return json({
-              error: "Security check failed: an approval payload was changed."
-            }, 409);
+          if (approval.payload_hash && (await signApproval(approval, env)) === approval.payload_hash) {
+            const { payload, payload_hash, ...rest } = approval;
+            valid.push({ ...rest, payload: JSON.parse(payload) });
+          } else {
+            invalid++;
           }
         }
 
-        return json({
-          approvals: approvals.map(({ payload, payload_hash, ...approval }) => ({
-            ...approval,
-            payload: JSON.parse(payload)
-          }))
-        });
+        return json({ approvals: valid, invalid_count: invalid });
       } catch (error) {
         return json({ error: "Could not load approvals." }, 500);
       }
     }
+
     if (url.pathname === "/api/approvals/decision" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -580,61 +671,8 @@ const payloadHash = await createPayloadHash(payloadText, env);
           return json({ error: "Invalid approval decision." }, 400);
         }
 
-        const now = new Date().toISOString();
-
-        const approval = await env.DB.prepare(
-          `SELECT payload, payload_hash, status, expires_at
-           FROM approvals
-           WHERE owner_id = ? AND id = ?
-           LIMIT 1`
-        ).bind(OWNER_ID, id).first();
-
-        if (!approval || approval.status !== "pending") {
-          return json({
-            error: "Approval not found or already decided."
-          }, 409);
-        }
-
-        if (approval.expires_at <= now) {
-          await env.DB.prepare(
-            "UPDATE approvals SET status = 'expired' WHERE owner_id = ? AND id = ? AND status = 'pending'"
-          ).bind(OWNER_ID, id).run();
-
-          return json({ error: "This approval has expired." }, 409);
-        }
-
-        const currentHash = await createPayloadHash(approval.payload, env);
-
-        if (!approval.payload_hash || currentHash !== approval.payload_hash) {
-          return json({
-            error: "Security check failed: this approval payload was changed."
-          }, 409);
-        }
-
-        const result = await env.DB.prepare(
-          `UPDATE approvals
-           SET status = ?, approved_at = ?
-           WHERE owner_id = ?
-           AND id = ?
-           AND status = 'pending'
-           AND expires_at > ?
-           AND payload_hash = ?
-           AND payload = ?`
-        ).bind(
-          decision,
-          decision === "approved" ? now : null,
-          OWNER_ID,
-          id,
-          now,
-          approval.payload_hash,
-          approval.payload
-        ).run();
-
-        if (result.meta.changes === 0) {
-          return json({
-            error: "Approval changed, expired, or was already decided. Please refresh."
-          }, 409);
-        }
+        const outcome = await decideApproval(env, id, decision);
+        if (outcome.error) return json({ error: outcome.error }, 409);
 
         return json({
           success: true,
