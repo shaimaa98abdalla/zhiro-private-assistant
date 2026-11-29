@@ -8,8 +8,8 @@ The team consists of Research & framing, Analysis, and Planning workers. Zhiro s
 ## Conversational approvals
 Pending approval requests are checked automatically after sign-in and surfaced in the interface without a separate Approval Center button. The owner can type `approve #ID` or `reject #ID` in chat. The server checks ownership, pending status, expiry, HMAC payload integrity, and performs a conditional update. Only an exact ID command is accepted as a decision; ordinary messages cannot approve requests. Approval records consent for the exact action but does not execute that action.
 
-## Interface
-The chat layout has a cleaner responsive header, welcome panel, message bubbles, and composer. Voice, memories, and lock controls remain.
+## Interface and file input
+The chat layout has a responsive command-center interface, voice input/output controls, memories, and lock controls. The composer accepts small text-only attachments (`.txt`, `.md`, `.csv`, `.json`, `.log`): up to 128 KB on disk and 8,000 characters after reading. The extracted text is sent with the request, while chat history stores only the visible prompt and attachment filename. PDF, Word, spreadsheet binary formats, and image uploads are not supported by this first file-input version.
 
 ## Safety and limits
 - All requests remain access-code authenticated.
@@ -19,3 +19,10 @@ The chat layout has a cleaner responsive header, welcome panel, message bubbles,
 - Approval alone never executes an external action.
 - Live Google Search grounding is disabled by default. Gemini 3.x grounding requires a billing-enabled API project and may incur charges beyond the included allowance; see `docs/google-search-grounding.md`. Team execution remains request-bound; it is not durable background work.
 - This branch is Preview-only until the owner reviews and explicitly approves Production deployment.
+
+
+## Remaining integrations and operational work
+- Gmail and Google Calendar require a Google OAuth application, redirect URI configuration, token storage, and the owner's interactive consent. No mail or calendar account is connected by this code branch.
+- Background jobs and reminders require a durable job/notification design (for example Cloudflare Workflows or Queues plus a notification channel). The current Intelligence Team is request-bound and stops when the request finishes.
+- Real external-action execution remains intentionally absent. Approval records consent only; an allowlisted executor, idempotency, audit logging, and per-action revalidation must be designed and tested before sending mail or changing calendars.
+- Voice uses browser speech recognition and speech synthesis; availability and voice quality depend on the browser and device. It is not a persistent always-listening or native real-time voice agent.
