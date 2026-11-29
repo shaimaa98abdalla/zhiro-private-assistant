@@ -246,8 +246,15 @@ async function searchWeb(env, query) {
 
   const accessId = String(env.SEARXNG_ACCESS_CLIENT_ID || "").trim();
   const accessSecret = String(env.SEARXNG_ACCESS_CLIENT_SECRET || "").trim();
+  const basicAuth = String(env.SEARXNG_BASIC_AUTH || "").trim();
   if (Boolean(accessId) !== Boolean(accessSecret)) {
     return { problem: "SearXNG access protection is only partially configured." };
+  }
+  if (basicAuth && (accessId || accessSecret)) {
+    return { problem: "Choose either SearXNG basic authentication or Cloudflare Access service authentication, not both." };
+  }
+  if (basicAuth && (!basicAuth.includes(":") || /[\r\n]/.test(basicAuth))) {
+    return { problem: "SearXNG basic authentication is misconfigured." };
   }
 
   endpoint.searchParams.set("q", query.slice(0, 400));
@@ -260,6 +267,8 @@ async function searchWeb(env, query) {
     if (accessId && accessSecret) {
       headers["CF-Access-Client-Id"] = accessId;
       headers["CF-Access-Client-Secret"] = accessSecret;
+    } else if (basicAuth) {
+      headers.authorization = "Basic " + btoa(basicAuth);
     }
     const response = await fetch(endpoint.toString(), {
       method: "GET",
