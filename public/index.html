@@ -112,7 +112,7 @@ pre{max-width:100%;overflow:auto}
       <div class="tools">
         <button class="smallbtn" id="mic">🎙 Speak</button>
         <button class="smallbtn" id="attach">📎 Attach file</button>
-        <input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.jpg,.jpeg,.png,.webp,text/plain,text/markdown,text/csv,application/json,application/pdf,image/jpeg,image/png,image/webp" hidden>
+        <input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,text/plain,text/markdown,text/csv,application/json,application/pdf,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         <span id="fileLabel" class="hint" aria-live="polite"></span>
         <button class="smallbtn" id="speak">🔊 Read last reply</button>
         <button class="smallbtn" id="stop">■ Stop voice</button>
@@ -479,18 +479,109 @@ $("closeMemories").addEventListener("click", () => {
   $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
   $("mic").addEventListener("click", startMic);
   $("attach").addEventListener("click", () => $("fileInput").click());
+  // Extract DOCX/XLSX text locally in the browser. Office bytes never leave the device.
+  async function extractOfficeText(file, kind) {
+    if (file.size > 4 * 1024 * 1024) throw new Error("Office files must be no larger than 4 MB.");
+    if (typeof DecompressionStream === "undefined") throw new Error("This browser cannot unpack Office files. Save the document as PDF or CSV and attach that instead.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const u16 = offset => view.getUint16(offset, true);
+    const u32 = offset => view.getUint32(offset, true);
+    let end = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+      if (u32(i) === 0x06054b50) { end = i; break; }
+    }
+    if (end < 0 || u16(end + 4) !== 0 || u16(end + 6) !== 0) throw new Error("This Office file is not a supported ZIP document.");
+    const count = u16(end + 10);
+    let cursor = u32(end + 16);
+    if (!count || count > 1000 || cursor >= bytes.length) throw new Error("The Office archive is invalid or unsupported.");
+    const entries = new Map();
+    for (let i = 0; i < count; i++) {
+      if (u32(cursor) !== 0x02014b50) throw new Error("The Office archive is damaged.");
+      const flags = u16(cursor + 8), method = u16(cursor + 10);
+      const compressedSize = u32(cursor + 20), uncompressedSize = u32(cursor + 24);
+      const nameLength = u16(cursor + 28), extraLength = u16(cursor + 30), commentLength = u16(cursor + 32);
+      const localOffset = u32(cursor + 42);
+      const name = new TextDecoder().decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+      if (flags & 1) throw new Error("Encrypted Office files are not supported.");
+      if (uncompressedSize > 2 * 1024 * 1024) throw new Error("The expanded Office document is too large.");
+      entries.set(name, {method, compressedSize, uncompressedSize, localOffset});
+      cursor += 46 + nameLength + extraLength + commentLength;
+    }
+    let expandedTotal = 0;
+    async function readEntry(name) {
+      const entry = entries.get(name);
+      if (!entry) return "";
+      expandedTotal += entry.uncompressedSize;
+      if (expandedTotal > 2 * 1024 * 1024) throw new Error("The expanded Office document is too large.");
+      const offset = entry.localOffset;
+      if (u32(offset) !== 0x04034b50) throw new Error("The Office archive is damaged.");
+      const start = offset + 30 + u16(offset + 26) + u16(offset + 28);
+      const finish = start + entry.compressedSize;
+      if (finish > bytes.length) throw new Error("The Office archive is incomplete.");
+      const compressed = bytes.slice(start, finish);
+      let expanded;
+      if (entry.method === 0) expanded = compressed;
+      else if (entry.method === 8) {
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        expanded = new Uint8Array(await new Response(stream).arrayBuffer());
+      } else throw new Error("This Office file uses an unsupported compression method.");
+      if (expanded.length !== entry.uncompressedSize) throw new Error("The Office document could not be safely expanded.");
+      return new TextDecoder().decode(expanded);
+    }
+    function xmlDocument(source) {
+      const xml = new DOMParser().parseFromString(source, "application/xml");
+      if (xml.getElementsByTagName("parsererror").length) throw new Error("The Office document contains invalid XML.");
+      return xml;
+    }
+    if (kind === "docx") {
+      const source = await readEntry("word/document.xml");
+      if (!source) throw new Error("The Word document has no readable main document.");
+      const xml = xmlDocument(source);
+      return Array.from(xml.getElementsByTagNameNS("*", "p"))
+        .map(p => Array.from(p.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join(""))
+        .filter(Boolean).join("\\n");
+    }
+    const sharedSource = await readEntry("xl/sharedStrings.xml");
+    const shared = sharedSource ? Array.from(xmlDocument(sharedSource).getElementsByTagNameNS("*", "si"))
+      .map(si => Array.from(si.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join("")) : [];
+    const sheets = Array.from(entries.keys())
+      .filter(name => /^xl\\/worksheets\\/sheet\\d+\\.xml$/.test(name))
+      .sort((a,b) => Number(a.match(/sheet(\\d+)/)[1]) - Number(b.match(/sheet(\\d+)/)[1]));
+    if (!sheets.length) throw new Error("The spreadsheet has no readable worksheets.");
+    const output = [];
+    for (const sheetName of sheets) {
+      const xml = xmlDocument(await readEntry(sheetName));
+      for (const row of Array.from(xml.getElementsByTagNameNS("*", "row"))) {
+        const values = Array.from(row.getElementsByTagNameNS("*", "c")).map(cell => {
+          const type = cell.getAttribute("t");
+          if (type === "inlineStr") return Array.from(cell.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join("");
+          const value = cell.getElementsByTagNameNS("*", "v")[0]?.textContent || "";
+          return type === "s" ? (shared[Number(value)] ?? "") : value;
+        });
+        if (values.some(value => value !== "")) output.push(values.join(" | "));
+      }
+    }
+    return output.join("\\n");
+  }
   $("fileInput").addEventListener("change", async event => {
     const file = event.target.files?.[0];
     if (!file) return;
     const name = file.name.slice(0,120);
     const ext = name.toLowerCase().split(".").pop();
     const textTypes = new Set(["txt","md","csv","json","log"]);
+    const officeTypes = new Set(["docx","xlsx"]);
     const binaryTypes = {pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp"};
     try {
       if (textTypes.has(ext)) {
         if (file.size > 128 * 1024) throw new Error("Text files must be smaller than 128 KB.");
         const content = await file.text();
         if (content.length > 8000 || content.includes("\u0000")) throw new Error("Text files are limited to 8,000 characters.");
+        attachment = {kind:"text", name, content};
+      } else if (officeTypes.has(ext)) {
+        const content = await extractOfficeText(file, ext);
+        if (!content.trim()) throw new Error("No readable text was found in this Office file.");
+        if (content.length > 8000) throw new Error("Extracted Office text exceeds 8,000 characters. Split the document or save a shorter section.");
         attachment = {kind:"text", name, content};
       } else if (binaryTypes[ext]) {
         if (file.size > 4 * 1024 * 1024) throw new Error("PDF and image files must be no larger than 4 MB.");
@@ -503,7 +594,7 @@ $("closeMemories").addEventListener("click", () => {
         }
         attachment = {kind:"binary", name, mimeType, data:btoa(binary)};
       } else {
-        throw new Error("Choose TXT, MD, CSV, JSON, LOG, PDF, JPG, PNG, or WebP.");
+        throw new Error("Choose TXT, MD, CSV, JSON, LOG, DOCX, XLSX, PDF, JPG, PNG, or WebP.");
       }
       $("fileLabel").textContent = "Attached: " + attachment.name;
       status("File ready. Ask Zhiro to summarize, explain, or analyze it.");
