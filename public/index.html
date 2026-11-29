@@ -107,7 +107,8 @@ pre{max-width:100%;overflow:auto}
     <section class="composer">
       <div class="entry">
         <textarea id="message" rows="2" placeholder="Message Zhiro…"></textarea>
-        <button class="send" id="send">Send</button>\n      </div>
+        <button class="send" id="send">Send</button>
+      </div>
       <div class="tools">
         <button class="smallbtn" id="mic">🎙 Speak</button>
         <button class="smallbtn" id="speak">🔊 Read last reply</button>
@@ -426,7 +427,8 @@ $("closeMemories").addEventListener("click", () => {
 });
   $("unlock").addEventListener("click", unlock);
   $("accessCode").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
-  $("send").addEventListener("click", sendMessage);\n  $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+  $("send").addEventListener("click", sendMessage);
+  $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
   $("mic").addEventListener("click", startMic);
   $("speak").addEventListener("click", readLast);
   $("stop").addEventListener("click", () => { if (recognition) recognition.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); status(""); });
