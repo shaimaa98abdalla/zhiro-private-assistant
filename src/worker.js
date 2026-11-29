@@ -253,7 +253,7 @@ async function searchWeb(env, query) {
   if (basicAuth && (accessId || accessSecret)) {
     return { problem: "Choose either SearXNG basic authentication or Cloudflare Access service authentication, not both." };
   }
-  if (basicAuth && (!basicAuth.includes(":") || /[\r\n]/.test(basicAuth))) {
+  if (basicAuth && (!basicAuth.includes(":") || /[\r\n]/.test(basicAuth) || /[^\x00-\x7F]/.test(basicAuth))) {
     return { problem: "SearXNG basic authentication is misconfigured." };
   }
 
