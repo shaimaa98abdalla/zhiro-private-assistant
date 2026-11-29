@@ -111,6 +111,9 @@ pre{max-width:100%;overflow:auto}
       </div>
       <div class="tools">
         <button class="smallbtn" id="mic">🎙 Speak</button>
+        <button class="smallbtn" id="attach">📎 Attach text file</button>
+        <input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,text/plain,text/markdown,text/csv,application/json" hidden>
+        <span id="fileLabel" class="hint" aria-live="polite"></span>
         <button class="smallbtn" id="speak">🔊 Read last reply</button>
         <button class="smallbtn" id="stop">■ Stop voice</button>
         <button class="smallbtn" id="memories">🧠 My Memories</button>
@@ -136,6 +139,7 @@ pre{max-width:100%;overflow:auto}
   let code = sessionStorage.getItem("zhiro_code") || "";
   let lastReply = "";
   let recognition = null;
+  let attachment = null;
 
   function status(message, isError=false) {
     $("status").textContent = message;
@@ -144,7 +148,7 @@ pre{max-width:100%;overflow:auto}
   // The Team uses 4 AI requests, so it is reserved for clearly complex tasks.
   function shouldUseTeam(text) {
     const s = String(text || "").trim().toLowerCase();
-    if (s.length < 25 || s.length > 4000) return false;
+    if (s.length < 25 || s.length > 12000) return false;
     if (/deep dive|in-depth|investigate|step.by.step plan|(complete|full|detailed) (plan|report|analysis|study)|roadmap|business plan|research (on|about|into|and)|compare .+ (and|with|vs\.?|versus|to) |توێژینەوە|لێکۆڵینەوە|پلانی تەواو|بەراورد|دراسة (شاملة|مفصلة|عن)|ابحث|خطة (كاملة|شاملة|مفصلة)|قارن/.test(s)) return true;
     const signals = [/research|study|evidence|sources/, /analy[sz]e|analysis|evaluate/, /plan|strategy|project/, /report|proposal/, /compar/, /design|build/]
       .filter(pattern => pattern.test(s)).length;
@@ -355,26 +359,38 @@ item.append(title, content, edit, remove);
     }
   }
   async function sendMessage() {
-    const text = $("message").value.trim();
-    if (!text || $("send").disabled) return;
+    const prompt = $("message").value.trim();
+    const file = attachment;
+    if ((!prompt && !file) || $("send").disabled) return;
+    const userPrompt = prompt || "Please analyze the attached file.";
+    const text = file
+      ? userPrompt + "\n\n[Attached text file: " + file.name + "]\n" + file.content
+      : userPrompt;
+    const displayText = userPrompt + (file ? "\n📎 Attached: " + file.name : "");
     $("message").value = "";
-    addBubble("user", text);
-    const useTeam = shouldUseTeam(text);
+    addBubble("user", displayText);
+    const useTeam = Boolean(file) || shouldUseTeam(text);
     status(useTeam ? "Zhiro is assigning parallel specialists automatically…" : "Zhiro is choosing the best specialist…");
     $("send").disabled = true;
     try {
+      const payload = {message:text, displayMessage, agent:"auto"};
       const data = useTeam
-        ? await api("/api/team", {method:"POST", body:JSON.stringify({message:text})})
-        : await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent:"auto"})});
+        ? await api("/api/team", {method:"POST", body:JSON.stringify({message:text, displayMessage})})
+        : await api("/api/chat", {method:"POST", body:JSON.stringify(payload)});
       lastReply = data.answer || "";
       const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
       const label = data.approvalDecision ? "Approval Center" : data.mode === "team" ? "Intelligence Team · " + done.join(" + ") : (AGENT_LABELS[data.agent] || AGENT_LABELS.auto);
       addBubble("assistant", lastReply, label);
       status(data.partial ? "Team completed partially." : "");
+      if (file) {
+        attachment = null;
+        $("fileInput").value = "";
+        $("fileLabel").textContent = "";
+      }
       if (data.approvalDecision) await loadApprovals();
     } catch (e) {
       status(e.message, true);
-      if (!$("message").value) $("message").value = text;
+      if (!$("message").value) $("message").value = prompt;
       addBubble("assistant", "I couldn't complete that request. Please check the error message below and try again.");
     } finally { $("send").disabled = false; }
   }
@@ -461,6 +477,24 @@ $("closeMemories").addEventListener("click", () => {
   $("send").addEventListener("click", sendMessage);
   $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
   $("mic").addEventListener("click", startMic);
+  $("attach").addEventListener("click", () => $("fileInput").click());
+  $("fileInput").addEventListener("change", async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const allowed = /\\.(txt|md|csv|json|log)$/i.test(file.name);
+    if (!allowed) { status("Please choose a TXT, Markdown, CSV, JSON, or LOG text file.", true); event.target.value = ""; return; }
+    if (file.size > 128 * 1024) { status("Text files must be smaller than 128 KB.", true); event.target.value = ""; return; }
+    try {
+      const content = await file.text();
+      if (content.length > 8000 || content.includes("\\u0000")) throw new Error("This file is too large or is not a supported text file. The limit is 8,000 characters.");
+      attachment = {name:file.name.slice(0,120), content};
+      $("fileLabel").textContent = "Attached: " + attachment.name;
+      status("File ready. Ask Zhiro to summarize, explain, or analyze it.");
+    } catch (error) {
+      attachment = null; $("fileLabel").textContent = ""; event.target.value = "";
+      status(error.message || "Could not read this file.", true);
+    }
+  });
   $("speak").addEventListener("click", readLast);
   $("stop").addEventListener("click", () => { if (recognition) recognition.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); status(""); });
   $("lock").addEventListener("click", () => {
