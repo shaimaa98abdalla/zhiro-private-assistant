@@ -83,6 +83,22 @@ function json(data, status = 200) {
   });
 }
 
+async function readJsonBody(request, maxBytes = 64 * 1024) {
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) {
+    return { ok: false, status: 413, error: "Request body is too large." };
+  }
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+    return { ok: false, status: 413, error: "Request body is too large." };
+  }
+  try {
+    return { ok: true, body: JSON.parse(raw) };
+  } catch {
+    return { ok: false, status: 400, error: "Invalid JSON request." };
+  }
+}
+
 function sameSecret(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
   let diff = 0;
@@ -443,7 +459,9 @@ export default {
 
     if (url.pathname === "/api/team" && request.method === "POST") {
       try {
-        const body = await request.json();
+        const parsed = await readJsonBody(request, 64 * 1024);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.body;
         const message = String(body.message || "").trim();
         const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
         if (!message) return json({ error: "Please describe the task for the team." }, 400);
@@ -539,7 +557,9 @@ export default {
 
     if (url.pathname === "/api/chat" && request.method === "POST") {
       try {
-        const body = await request.json();
+        const parsed = await readJsonBody(request, 64 * 1024);
+        if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.body;
         const message = String(body.message || "").trim();
         const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
         const requestedAgent = String(body.agent || "auto").trim().toLowerCase();
