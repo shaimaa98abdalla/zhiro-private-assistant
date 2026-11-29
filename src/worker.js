@@ -114,14 +114,16 @@ async function createPayloadHash(payloadText, env) {
     .join("");
 }
 
-async function callGemini(env, contents) {
+async function callGemini(env, contents, options = {}) {
     const memories = await loadMemories(env);
 
   const memoryContext = memories.length
     ? "\n\nLONG-TERM MEMORIES ABOUT SHAIMAA:\n" +
       memories.map((m, i) => `${i + 1}. [${m.category}] ${m.memory}`).join("\n")
     : "\n\nNo long-term memories have been saved yet.";
-  const models = [PRIMARY_MODEL, FALLBACK_MODEL];
+  // Google Search grounding is not available on the free tier for the primary Flash-Lite model.
+  // Use Gemini 2.5 Flash for research, which supports Google Search grounding on the free tier.
+  const models = options.webResearch ? ["gemini-2.5-flash"] : [PRIMARY_MODEL, FALLBACK_MODEL];
   let lastError = "Gemini request failed.";
   for (let i = 0; i < models.length; i++) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent`;
@@ -185,17 +187,49 @@ writing, planning, technology, and everyday tasks.`
 
 
         contents,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
+        generationConfig: {
+          temperature: options.webResearch ? 1.0 : options.jsonMode ? 0.2 : 0.7,
+          maxOutputTokens: options.jsonMode ? 1200 : options.webResearch ? 1800 : 1200,
+          ...(options.jsonMode ? {
+            responseMimeType: "application/json",
+            responseJsonSchema: {
+              type: "object",
+              properties: {
+                ready: { type: "boolean" },
+                action_type: { type: "string" },
+                description: { type: "string" },
+                payload_json: { type: "string" },
+                missing_information: { type: "array", items: { type: "string" } }
+              },
+              required: ["ready", "action_type", "description", "payload_json", "missing_information"]
+            }
+          } : {})
+        },
+        ...(options.webResearch ? { tools: [{ googleSearch: {} }] } : {})
       }),
     });
 
     if (response.ok) {
       const data = await response.json();
-      const answer = data?.candidates?.[0]?.content?.parts
+      const candidate = data?.candidates?.[0];
+      const answer = candidate?.content?.parts
         ?.map(part => part.text || "")
         .join("")
         .trim();
-      if (answer) return { answer, model: models[i] };
+      if (answer) {
+        const grounding = candidate?.groundingMetadata || {};
+        const sources = (grounding.groundingChunks || [])
+          .map(chunk => chunk.web)
+          .filter(web => web && typeof web.uri === "string" && web.uri.startsWith("https://"))
+          .map(web => ({ title: String(web.title || web.uri), url: web.uri }))
+          .filter((source, index, all) => all.findIndex(item => item.url === source.url) === index)
+          .slice(0, 10);
+        return {
+          answer,
+          model: models[i],
+          sources
+        };
+      }
       lastError = "Gemini returned an empty response.";
       break;
     }
@@ -286,6 +320,47 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/research" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const message = String(body.message || "").trim();
+        if (!message) return json({ error: "Please enter a research question." }, 400);
+        if (message.length > 4000) return json({ error: "Please keep research questions under 4,000 characters." }, 413);
+
+        const prior = await env.DB.prepare(
+          "SELECT role, content FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 10"
+        ).bind(OWNER_ID).all();
+        const contents = (prior.results || []).reverse().map(row => ({
+          role: row.role,
+          parts: [{ text: row.content }]
+        }));
+        contents.push({
+          role: "user",
+          parts: [{ text: "Research this question using current web sources. Clearly distinguish verified facts from uncertainty, and cite sources in the answer: " + message }]
+        });
+
+        const result = await callGemini(env, contents, { webResearch: true });
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
+        ).bind(OWNER_ID, message, now, OWNER_ID, result.answer, now).run();
+        await env.DB.prepare(
+          "DELETE FROM messages WHERE owner_id = ? AND id NOT IN (SELECT id FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 200)"
+        ).bind(OWNER_ID, OWNER_ID).run();
+
+        return json({
+          answer: result.answer,
+          model: result.model,
+          sources: result.sources || []
+        });
+      } catch (error) {
+        return json({
+          error: "Zhiro could not complete the web research. Check your Gemini key, model quota, and Google Search grounding availability.",
+          detail: String(error?.message || error).slice(0, 350)
+        }, 502);
+      }
+    }
+
     if (url.pathname === "/api/memories" && request.method === "GET") {
   try {
     const result = await env.DB.prepare(
@@ -334,6 +409,109 @@ if (url.pathname === "/api/memories" && request.method === "PUT") {
     return json({ error: "Could not update memory." }, 500);
   }
 }
+    if (url.pathname === "/api/prepare-approval" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const message = String(body.message || "").trim();
+        if (!message) return json({ error: "Describe the action you want Zhiro to prepare." }, 400);
+        if (message.length > 4000) return json({ error: "Please keep the request under 4,000 characters." }, 413);
+
+        const contents = [{
+          role: "user",
+          parts: [{
+            text: `Prepare an approval request from the owner's instruction below.
+Return ready=false and list missing_information if any essential detail is missing or ambiguous.
+Do not invent names, email addresses, dates, amounts, recipients, or other consequential details.
+If the instruction is only asking for information, advice, or a draft with no external action, return ready=false and explain that no approval is needed.
+If ready=true, create a concise action_type, a clear description, and payload_json as a valid JSON object string containing the exact proposed action details.
+This system does NOT execute actions. The approval will only be recorded for review.
+Owner's instruction:
+${message}`
+          }]
+        }];
+
+        const result = await callGemini(env, contents, { jsonMode: true });
+        let proposal;
+        try {
+          proposal = JSON.parse(result.answer);
+        } catch {
+          return json({ error: "Zhiro returned an invalid action proposal. Please try again." }, 502);
+        }
+
+        if (!proposal || typeof proposal.ready !== "boolean" ||
+            !Array.isArray(proposal.missing_information)) {
+          return json({ error: "Zhiro returned an incomplete action proposal." }, 502);
+        }
+
+        const missingInformation = proposal.missing_information
+          .filter(item => typeof item === "string" && item.trim())
+          .slice(0, 10);
+
+        if (!proposal.ready) {
+          return json({
+            ready: false,
+            missing_information: missingInformation,
+            message: "No approval was created. Please clarify the missing details first."
+          });
+        }
+
+        // Never create an approval if the model says essential details are still missing.
+        if (missingInformation.length > 0) {
+          return json({
+            error: "Zhiro identified missing details but marked the proposal ready. No approval was created."
+          }, 502);
+        }
+
+        const actionType = String(proposal.action_type || "").trim();
+        const description = String(proposal.description || "").trim();
+        let payload;
+        try {
+          payload = JSON.parse(String(proposal.payload_json || ""));
+        } catch {
+          return json({ error: "The proposed action details were not valid JSON. No approval was created." }, 502);
+        }
+
+        if (!actionType || actionType.length > 100 ||
+            !description || description.length > 500 ||
+            !payload || typeof payload !== "object" || Array.isArray(payload)) {
+          return json({ error: "The proposed action was incomplete. No approval was created." }, 502);
+        }
+
+        const payloadText = JSON.stringify(payload);
+        if (payloadText.length > 10000) {
+          return json({ error: "The proposed action details are too large. No approval was created." }, 400);
+        }
+
+        const payloadHash = await createPayloadHash(payloadText, env);
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        const inserted = await env.DB.prepare(
+          `INSERT INTO approvals
+           (owner_id, action_type, description, payload, payload_hash, status, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`
+        ).bind(
+          OWNER_ID, actionType, description, payloadText, payloadHash,
+          now.toISOString(), expiresAt.toISOString()
+        ).run();
+
+        return json({
+          ready: true,
+          success: true,
+          approval_id: inserted.meta.last_row_id,
+          status: "pending",
+          expires_at: expiresAt.toISOString(),
+          action_type: actionType,
+          description,
+          payload
+        });
+      } catch (error) {
+        return json({
+          error: "Could not prepare the approval request.",
+          detail: String(error?.message || error).slice(0, 350)
+        }, 502);
+      }
+    }
+
     if (url.pathname === "/api/approvals" && request.method === "POST") {
   try {
     const body = await request.json();
