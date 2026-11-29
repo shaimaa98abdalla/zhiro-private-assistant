@@ -141,11 +141,14 @@ pre{max-width:100%;overflow:auto}
     $("status").textContent = message;
     $("status").className = isError ? "error" : "";
   }
+  // The Team uses 4 AI requests, so it is reserved for clearly complex tasks.
   function shouldUseTeam(text) {
-    const s = String(text || "").toLowerCase();
-    return /research|investigat|compare|comparison|latest|current|sources|evidence|report|market|study|analy[sz]e|deep dive|ابحث|بحث|دراسة|تحليل|قارن|مصادر|توێژینەوە|لێکۆڵینەوە|بەراورد|سەرچاوە/.test(s)
-      || /step.by.step|complete plan|full plan|build .* and|design .* and|create .* and|several|multiple|project|strategy|roadmap|پلانی تەواو|پڕۆژە/.test(s)
-      || s.length > 900;
+    const s = String(text || "").trim().toLowerCase();
+    if (s.length < 25 || s.length > 4000) return false;
+    if (/deep dive|in-depth|investigate|step.by.step plan|(complete|full|detailed) (plan|report|analysis|study)|roadmap|business plan|research (on|about|into|and)|compare .+ (and|with|vs\.?|versus|to) |توێژینەوە|لێکۆڵینەوە|پلانی تەواو|بەراورد|دراسة (شاملة|مفصلة|عن)|ابحث|خطة (كاملة|شاملة|مفصلة)|قارن/.test(s)) return true;
+    const signals = [/research|study|evidence|sources/, /analy[sz]e|analysis|evaluate/, /plan|strategy|project/, /report|proposal/, /compar/, /design|build/]
+      .filter(pattern => pattern.test(s)).length;
+    return (signals >= 2 && s.length > 80) || s.length > 900;
   }
   const AGENT_LABELS = {
     auto: "Auto specialist",
@@ -282,6 +285,10 @@ item.append(title, content, edit, remove);
     const list = $("approvalList");
     list.replaceChildren();
 
+    if (data.invalid_count) {
+      status(data.invalid_count + " approval request(s) failed the security check and were hidden.", true);
+    }
+
     if (!data.approvals || data.approvals.length === 0) {
       $("approvalPanel").classList.add("hidden"); list.textContent = ""; return;
     }
@@ -309,7 +316,7 @@ item.append(title, content, edit, remove);
 
       const instruction = document.createElement("p");
       instruction.textContent = "Reply in chat: approve #" + approval.id + " or reject #" + approval.id;
-      instruction.style.color = "var(--accent)";
+      instruction.style.color = "var(--cyan)";
       item.append(title, description, payloadTitle, payloadDetails, expiry, instruction);
       list.appendChild(item);
     });
@@ -334,7 +341,7 @@ item.append(title, content, edit, remove);
   }
   async function sendMessage() {
     const text = $("message").value.trim();
-    if (!text) return;
+    if (!text || $("send").disabled) return;
     $("message").value = "";
     addBubble("user", text);
     const useTeam = shouldUseTeam(text);
@@ -346,12 +353,13 @@ item.append(title, content, edit, remove);
         : await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent:"auto"})});
       lastReply = data.answer || "";
       const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
-      const label = data.mode === "team" ? "Intelligence Team · " + done.join(" + ") : (AGENT_LABELS[data.agent] || AGENT_LABELS.auto);
+      const label = data.approvalDecision ? "Approval Center" : data.mode === "team" ? "Intelligence Team · " + done.join(" + ") : (AGENT_LABELS[data.agent] || AGENT_LABELS.auto);
       addBubble("assistant", lastReply, label);
       status(data.partial ? "Team completed partially." : "");
       if (data.approvalDecision) await loadApprovals();
     } catch (e) {
       status(e.message, true);
+      if (!$("message").value) $("message").value = text;
       addBubble("assistant", "I couldn't complete that request. Please check the error message below and try again.");
     } finally { $("send").disabled = false; }
   }
@@ -366,7 +374,11 @@ item.append(title, content, edit, remove);
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     recognition.onstart = () => status("Listening… speak now.");
-    recognition.onerror = event => status("Microphone: " + event.error, true);
+    recognition.onerror = event => status({
+      "not-allowed": "Microphone permission is blocked. Allow it in your browser settings.",
+      "language-not-supported": "This browser cannot recognise this language. Try typing instead.",
+      "no-speech": "I did not hear anything. Please try again."
+    }[event.error] || "Microphone: " + event.error, true);
     recognition.onend = () => { if ($("status").textContent === "Listening… speak now.") status(""); };
     recognition.onresult = event => {
       $("message").value = event.results[0][0].transcript;
@@ -413,10 +425,14 @@ function readLast() {
       utterance.voice = matchingVoices[0];
     }
 
+    if (voices.length && !matchingVoices.length) {
+      status("This device has no voice for the selected language.", true);
+      return;
+    }
+
     speechSynthesis.speak(utterance);
   }
 $("memories").addEventListener("click", loadMemories);
-$("approvals").addEventListener("click", loadApprovals);
 
 $("closeApprovals").addEventListener("click", () => {
   $("approvalPanel").classList.add("hidden");
@@ -435,7 +451,7 @@ $("closeMemories").addEventListener("click", () => {
   $("lock").addEventListener("click", () => {
     sessionStorage.removeItem("zhiro_code"); code = "";
     if ("speechSynthesis" in window) speechSynthesis.cancel();
-    $("login").classList.remove("hidden"); $("accessCode").value = "";
+    location.reload(); // removes chat, memories and approvals from the screen
   });
 
   if (code) {
