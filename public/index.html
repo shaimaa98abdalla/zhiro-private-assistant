@@ -162,6 +162,21 @@ pre{max-width:100%;overflow:auto}
     design: "Product & UX designer",
     finance: "Finance educator"
   };
+  const SOURCES_MARK = "🔎 Web sources:";
+  // Only the source list (built by the server) becomes clickable.
+  function fillText(el, role, text) {
+    const at = role === "user" ? -1 : text.lastIndexOf(SOURCES_MARK);
+    if (at < 0) { el.textContent = text; return; }
+    el.textContent = text.slice(0, at);
+    text.slice(at).split(/(https?:\/\/\S+)/).forEach(part => {
+      if (!/^https?:\/\//.test(part)) { el.append(part); return; }
+      const link = document.createElement("a");
+      link.href = part; link.textContent = part;
+      link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.style.color = "var(--cyan)";
+      el.append(link);
+    });
+  }
   function addBubble(role, text, specialist=null) {
     $("welcome").classList.add("hidden");
     const el = document.createElement("div");
@@ -171,10 +186,10 @@ pre{max-width:100%;overflow:auto}
       label.className = "specialist-label";
       label.textContent = "✦ Working as: " + specialist;
       const body = document.createElement("div");
-      body.textContent = text;
+      fillText(body, role, text);
       el.append(label, body);
     } else {
-      el.textContent = text;
+      fillText(el, role, text);
     }
     $("messages").appendChild(el);
     el.scrollIntoView({behavior:"smooth", block:"end"});
@@ -400,7 +415,7 @@ function readLast() {
 
     speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(lastReply);
+    const utterance = new SpeechSynthesisUtterance(lastReply.split(SOURCES_MARK)[0]); // do not read links aloud
     const lang = $("language").value;
 
     utterance.lang = lang;
