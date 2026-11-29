@@ -576,6 +576,21 @@ export default {
           if (!decoded.length || decoded.length > 4 * 1024 * 1024) {
             return json({ error: "Attachments must be no larger than 4 MB." }, 413);
           }
+          // Check the actual file signature; the browser's extension and MIME label are not trusted.
+          const header = Uint8Array.from(decoded.slice(0, 12), char => char.charCodeAt(0));
+          const startsWith = (...bytes) => bytes.every((byte, index) => header[index] === byte);
+          const signatureMatches = mimeType === "application/pdf"
+            ? decoded.slice(0, 1024).includes("%PDF-")
+            : mimeType === "image/jpeg"
+              ? startsWith(0xff, 0xd8, 0xff)
+              : mimeType === "image/png"
+                ? startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+                : mimeType === "image/webp"
+                  ? startsWith(0x52, 0x49, 0x46, 0x46) && header[8] === 0x57 && header[9] === 0x45 && header[10] === 0x42 && header[11] === 0x50
+                  : false;
+          if (!signatureMatches) {
+            return json({ error: "The attachment content does not match its declared file type." }, 415);
+          }
           filePart = { inlineData: { mimeType, data } };
         }
         const requestedAgent = String(body.agent || "auto").trim().toLowerCase();
