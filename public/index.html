@@ -373,9 +373,9 @@ item.append(title, content, edit, remove);
     status(useTeam ? "Zhiro is assigning parallel specialists automatically…" : "Zhiro is choosing the best specialist…");
     $("send").disabled = true;
     try {
-      const payload = {message:text, displayMessage, agent:"auto"};
+      const payload = {message:text, displayMessage:displayText, agent:"auto"};
       const data = useTeam
-        ? await api("/api/team", {method:"POST", body:JSON.stringify({message:text, displayMessage})})
+        ? await api("/api/team", {method:"POST", body:JSON.stringify({message:text, displayMessage:displayText})})
         : await api("/api/chat", {method:"POST", body:JSON.stringify(payload)});
       lastReply = data.answer || "";
       const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
@@ -481,12 +481,12 @@ $("closeMemories").addEventListener("click", () => {
   $("fileInput").addEventListener("change", async event => {
     const file = event.target.files?.[0];
     if (!file) return;
-    const allowed = /\\.(txt|md|csv|json|log)$/i.test(file.name);
+    const allowed = /\.(txt|md|csv|json|log)$/i.test(file.name);
     if (!allowed) { status("Please choose a TXT, Markdown, CSV, JSON, or LOG text file.", true); event.target.value = ""; return; }
     if (file.size > 128 * 1024) { status("Text files must be smaller than 128 KB.", true); event.target.value = ""; return; }
     try {
       const content = await file.text();
-      if (content.length > 8000 || content.includes("\\u0000")) throw new Error("This file is too large or is not a supported text file. The limit is 8,000 characters.");
+      if (content.length > 8000 || content.includes("\u0000")) throw new Error("This file is too large or is not a supported text file. The limit is 8,000 characters.");
       attachment = {name:file.name.slice(0,120), content};
       $("fileLabel").textContent = "Attached: " + attachment.name;
       status("File ready. Ask Zhiro to summarize, explain, or analyze it.");
