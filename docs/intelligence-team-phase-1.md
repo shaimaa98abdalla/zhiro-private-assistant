@@ -1,43 +1,21 @@
-# Zhiro Intelligence Team (Phase 1)
+# Zhiro automatic Intelligence Team and conversational approvals
 
-## What it does
+## Automatic task routing
+The chat interface no longer asks the owner to choose a specialist or press a separate Team button. It routes research, investigation, comparison, evidence, reporting, multi-step project, and longer requests to the three-worker parallel team. Other requests use the automatic single-specialist path.
 
-The authenticated `POST /api/team` endpoint runs three independent Gemini specialist requests concurrently:
+The team consists of Research & framing, Analysis, and Planning workers. Zhiro synthesizes their results. Research workers in this phase use conversation context and general model knowledge; this does not provide live web browsing or verified current sources.
 
-1. **Research & framing** — separates known information, assumptions, and unknowns. It does not browse the web.
-2. **Analysis** — evaluates options, trade-offs, calculations, risks, and contradictions.
-3. **Planning** — proposes steps, dependencies, priorities, and verification.
+## Conversational approvals
+Pending approval requests are checked automatically after sign-in and surfaced in the interface without a separate Approval Center button. The owner can type `approve #ID` or `reject #ID` in chat. The server checks ownership, pending status, expiry, HMAC payload integrity, and performs a conditional update. Only an exact ID command is accepted as a decision; ordinary messages cannot approve requests. Approval records consent for the exact action but does not execute that action.
 
-Zhiro then makes a fourth Gemini request to synthesize the successful worker reports into one answer. The endpoint records the user's task and the final answer in the existing D1 chat history.
-
-The frontend exposes this as a separate **Team** button. The normal **Send** path and existing specialist selector remain unchanged.
+## Interface
+The chat layout has a cleaner responsive header, welcome panel, message bubbles, and composer. Voice, memories, and lock controls remain.
 
 ## Safety and limits
-
-- The endpoint uses the existing access-code authentication and D1 binding checks.
-- The request is limited to 4,000 characters.
-- Exactly three worker calls are started concurrently; there is no unbounded fan-out or recursive delegation.
-- Workers receive no external-action executor, tool registry, email, payment, publishing, or write capability.
-- Worker outputs are treated as model-generated analysis, not verified facts or instructions.
-- No worker can approve an action or alter the existing approval records.
-- If one or two workers fail, the synthesizer can return a clearly marked partial result. If all three fail, the request returns an error.
-- The existing Gemini model fallback and memory loading are reused.
-- Each team request makes up to four Gemini generation calls, so it costs more and may take longer than ordinary chat.
-- This first phase is request-bound parallel execution, not durable background work. Closing the browser or losing the request may interrupt the experience.
-
-## Deliberate exclusions
-
-This phase does not add Cloudflare Workflows, scheduled/background tasks, MCP servers, third-party integrations, autonomous tool execution, new database tables, or new secrets. Those should be separate reviewed phases.
-
-## Test plan
-
-1. In Preview, verify normal chat and the existing specialist selector still work.
-2. Submit a task using **Team** and verify the response lists the three workers that completed.
-3. Test a short task in English, Kurdish Sorani, and Arabic.
-4. Verify chat history persists after refresh.
-5. Verify an invalid/missing access code cannot call `/api/team`.
-6. Verify an oversized request is rejected.
-7. Verify a worker failure produces a partial-result notice rather than a fabricated success.
-8. Verify existing approval creation and decisions are unchanged.
-
-Do not merge or deploy this feature to Production until the owner has reviewed and explicitly approved it.
+- All requests remain access-code authenticated.
+- Three team calls run concurrently with bounded fan-out; no recursive delegation or external action tools.
+- Approval decisions are explicit conversational commands, not inferred from vague language.
+- A changed, expired, rejected, or already-decided approval cannot be approved through this path.
+- Approval alone never executes an external action.
+- The current team phase does not perform live web search or durable background work.
+- This branch is Preview-only until the owner reviews and explicitly approves Production deployment.
