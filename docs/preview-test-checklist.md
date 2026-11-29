@@ -26,7 +26,10 @@ Run this checklist only against the Preview URL. Do not use Production for devel
 - [ ] Test English, Kurdish Sorani, and Arabic voice input separately.
 - [ ] Read-last-reply and Stop voice controls work.
 - [ ] Install Zhiro from a supported browser on desktop or phone.
-- [ ] Offline mode loads only the cached app shell; server-backed features correctly require internet.
+- [ ] After a successful online sign-in, disconnect the internet and reopen the installed app: the cached app shell appears without requesting the access code again.
+- [ ] In offline-shell mode, chat, attachments, memories, microphone and speech controls are disabled; no private chat/history/memory data or access code is cached for offline use.
+- [ ] Restore internet: the app returns to the sign-in screen and requires the access code again before any private/server-backed feature is available.
+- [ ] Use Lock while online, then go offline: offline shell authorization is cleared and the app must not bypass sign-in.
 
 ## Supervised approvals
 - [ ] Pending approvals are displayed after sign-in.
