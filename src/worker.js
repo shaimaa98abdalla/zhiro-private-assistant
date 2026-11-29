@@ -221,40 +221,80 @@ function extractAutoSpecialist(answer) {
 
 const CUT_OFF_NOTICE = "\n\n⚠️ Reply cut off. Ask me to continue. · الرد غير مكتمل · وەڵامەکە تەواو نەبوو";
 
-// ---- Live web research (Tavily). Needs the TAVILY_API_KEY secret. ----
-const RESEARCH_REQUEST = /\bresearch\b|\binvestigat|\bdeep dive\b|\b(search|browse) (the )?(web|internet|online)\b|\bsearch for\b|\blook (it |this )?up\b|\blatest\b|\bup[- ]to[- ]date\b|\bcurrent (news|events|price|version|developments)\b|\bnews (about|on)\b|\btoday'?s news\b|\bwith sources\b|\bcite sources\b|ابحث|بحث عن|مع المصادر|أحدث|آخر الأخبار|توێژینەوە|لێکۆڵینەوە|بگەڕێ|گەڕان بکە|نوێترین|دوایین هەواڵ|لەگەڵ سەرچاوە/i;
+// ---- Live web research (SearXNG). No paid search API key is required. ----
+const RESEARCH_REQUEST = /\\bresearch\\b|\\binvestigat|\\bdeep dive\\b|\\b(search|browse) (the )?(web|internet|online)\\b|\\bsearch for\\b|\\blook (it |this )?up\\b|\\blatest\\b|\\bup[- ]to[- ]date\\b|\\bcurrent (news|events|price|version|developments)\\b|\\bnews (about|on)\\b|\\btoday'?s news\\b|\\bwith sources\\b|\\bcite sources\\b|ابحث|بحث عن|مع المصادر|أحدث|آخر الأخبار|توێژینەوە|لێکۆڵینەوە|بگەڕێ|گەڕان بکە|نوێترین|دوایین هەواڵ|لەگەڵ سەرچاوە/i;
 const SOURCES_MARK = "🔎 Web sources:";
 
 async function searchWeb(env, query) {
-  if (!env.TAVILY_API_KEY) return { problem: "Web search is not set up (TAVILY_API_KEY is missing)." };
+  const configured = String(env.SEARXNG_URL || "").trim();
+  if (!configured) {
+    return { problem: "Free web search is not connected yet. Configure the SEARXNG_URL endpoint for your private SearXNG instance." };
+  }
+
+  let endpoint;
   try {
-    const response = await fetch("https://api.tavily.com/search", {
-      method: "POST",
-      signal: AbortSignal.timeout(20000),
-      headers: { "content-type": "application/json", authorization: "Bearer " + env.TAVILY_API_KEY },
-      // Only the question is sent: never memories or chat history.
-      body: JSON.stringify({ query: query.slice(0, 400), search_depth: "basic", max_results: 6, include_answer: false })
+    endpoint = new URL(configured);
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.hash) {
+      return { problem: "The SearXNG endpoint must be a valid HTTPS URL without embedded credentials." };
+    }
+    if (!endpoint.pathname.replace(/\\/+$/, "").endsWith("/search")) {
+      endpoint.pathname = endpoint.pathname.replace(/\\/+$/, "") + "/search";
+    }
+  } catch {
+    return { problem: "The SearXNG endpoint URL is invalid." };
+  }
+
+  const accessId = String(env.SEARXNG_ACCESS_CLIENT_ID || "").trim();
+  const accessSecret = String(env.SEARXNG_ACCESS_CLIENT_SECRET || "").trim();
+  if (Boolean(accessId) !== Boolean(accessSecret)) {
+    return { problem: "SearXNG access protection is only partially configured." };
+  }
+
+  endpoint.searchParams.set("q", query.slice(0, 400));
+  endpoint.searchParams.set("format", "json");
+  endpoint.searchParams.set("language", "auto");
+  endpoint.searchParams.set("safesearch", "1");
+
+  try {
+    const headers = { accept: "application/json" };
+    if (accessId && accessSecret) {
+      headers["CF-Access-Client-Id"] = accessId;
+      headers["CF-Access-Client-Secret"] = accessSecret;
+    }
+    const response = await fetch(endpoint.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15000),
+      headers
     });
-    if (response.status === 401) return { problem: "The search key was rejected." };
-    if ([429, 432, 433].includes(response.status)) return { problem: "The search limit has been reached." };
-    if (!response.ok) return { problem: "The search service returned error " + response.status + "." };
+    if (response.status === 401 || response.status === 403) {
+      return { problem: "SearXNG denied the request. Check its JSON API setting and any access protection." };
+    }
+    if (response.status === 429) return { problem: "SearXNG rate-limited the request. Try again later." };
+    if (!response.ok) return { problem: "SearXNG returned HTTP " + response.status + "." };
+
     const data = await response.json();
+    if (!data || !Array.isArray(data.results)) {
+      return { problem: "SearXNG returned an unexpected response. Make sure JSON output is enabled." };
+    }
+
     const seen = new Set();
     const sources = [];
-    for (const item of data.results || []) {
+    for (const item of data.results) {
+      if (!item || !item.url) continue;
       let url;
       try { url = new URL(item.url); } catch { continue; }
-      if (!["http:", "https:"].includes(url.protocol) || seen.has(url.href)) continue;
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || seen.has(url.href)) continue;
       seen.add(url.href);
       sources.push({
         url: url.href,
-        title: String(item.title || url.hostname).replace(/\s+/g, " ").slice(0, 150),
-        content: String(item.content || "").slice(0, 1500)
+        title: String(item.title || url.hostname).replace(/\\s+/g, " ").slice(0, 150),
+        content: String(item.content || item.description || item.snippet || "").replace(/\\s+/g, " ").slice(0, 1500)
       });
+      if (sources.length >= 6) break;
     }
-    return sources.length ? { sources } : { problem: "The search found no results." };
+    return sources.length ? { sources } : { problem: "SearXNG returned no usable search results." };
   } catch {
-    return { problem: "The search service could not be reached." };
+    return { problem: "The SearXNG service could not be reached or timed out." };
   }
 }
 
