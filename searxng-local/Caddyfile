@@ -1,6 +1,0 @@
-:8080 {
-    basic_auth {
-        {$SEARXNG_AUTH_USER} {$SEARXNG_AUTH_HASH}
-    }
-    reverse_proxy searxng:8080
-}
