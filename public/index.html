@@ -17,6 +17,7 @@
     main{flex:1;display:flex;flex-direction:column;gap:14px;padding:20px 0}
     #messages{display:flex;flex-direction:column;gap:12px}
     .bubble{max-width:85%;padding:13px 15px;border-radius:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+    .specialist-label{font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
     .user{align-self:flex-end;background:#214a50;border:1px solid #34746d}
     .assistant{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
     .welcome{margin:auto;text-align:center;max-width:560px;padding:34px 16px;color:var(--muted)}
@@ -58,6 +59,18 @@
           <option value="en-US">English</option>
           <option value="ku-IQ">Kurdish Sorani</option>
           <option value="ar-IQ">Arabic</option>
+        </select>
+        <select id="agent" aria-label="Specialist mode" title="Choose a specialist for this message">
+          <option value="auto">Auto specialist</option>
+          <option value="research">Research analyst</option>
+          <option value="engineering">Software engineer</option>
+          <option value="security">Security reviewer</option>
+          <option value="writing">Writer & editor</option>
+          <option value="learning">Patient teacher</option>
+          <option value="planning">Project planner</option>
+          <option value="analysis">Data analyst</option>
+          <option value="design">Product & UX designer</option>
+          <option value="finance">Finance educator</option>
         </select>
         <button class="smallbtn" id="lock" title="Lock Zhiro">Lock</button>
       </div>
@@ -112,11 +125,32 @@
     $("status").textContent = message;
     $("status").className = isError ? "error" : "";
   }
-  function addBubble(role, text) {
+  const AGENT_LABELS = {
+    auto: "Auto specialist",
+    research: "Research analyst",
+    engineering: "Software engineer",
+    security: "Security reviewer",
+    writing: "Writer & editor",
+    learning: "Patient teacher",
+    planning: "Project planner",
+    analysis: "Data analyst",
+    design: "Product & UX designer",
+    finance: "Finance educator"
+  };
+  function addBubble(role, text, specialist=null) {
     $("welcome").classList.add("hidden");
     const el = document.createElement("div");
     el.className = "bubble " + (role === "user" ? "user" : "assistant");
-    el.textContent = text;
+    if (role !== "user" && specialist) {
+      const label = document.createElement("div");
+      label.className = "specialist-label";
+      label.textContent = "✦ Working as: " + specialist;
+      const body = document.createElement("div");
+      body.textContent = text;
+      el.append(label, body);
+    } else {
+      el.textContent = text;
+    }
     $("messages").appendChild(el);
     el.scrollIntoView({behavior:"smooth", block:"end"});
   }
@@ -304,12 +338,13 @@ item.append(title, content, edit, remove);
     if (!text) return;
     $("message").value = "";
     addBubble("user", text);
-    status("Zhiro is thinking…");
+    status($("agent").value === "auto" ? "Zhiro is choosing the best specialist…" : "Zhiro is thinking…");
     $("send").disabled = true;
     try {
-      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text})});
+      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent: $("agent").value})});
       lastReply = data.answer || "";
-      addBubble("assistant", lastReply);
+      const specialistLabel = AGENT_LABELS[data.agent] || AGENT_LABELS.auto;
+      addBubble("assistant", lastReply, specialistLabel);
       status("");
     } catch (e) {
       status(e.message, true);

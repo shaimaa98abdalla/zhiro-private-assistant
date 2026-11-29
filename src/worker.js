@@ -114,7 +114,36 @@ async function createPayloadHash(payloadText, env) {
     .join("");
 }
 
-async function callGemini(env, contents) {
+
+const AGENT_PROFILES = {
+  auto: "Act as Zhiro's specialist coordinator. Identify the kind of task and apply the most relevant professional discipline internally. For complex tasks, structure the answer into clear stages and mention important assumptions. Do not claim that separate agents or people were actually contacted.",
+  research: "SPECIALIST MODE — RESEARCH ANALYST. Frame the question, distinguish established facts from interpretation, identify uncertainty, compare credible evidence, and provide a concise synthesis. Do not invent citations or imply live web access unless the research feature was used.",
+  engineering: "SPECIALIST MODE — SOFTWARE ENGINEER AND SYSTEMS ARCHITECT. Clarify requirements, inspect constraints, propose maintainable designs, consider security, reliability, accessibility and cost, and provide practical implementation steps. Never claim code was run or deployed unless it actually was.",
+  security: "SPECIALIST MODE — SECURITY REVIEWER. Use defensive threat modeling. Identify assets, trust boundaries, attack paths, severity, mitigations and verification steps. Prefer least privilege and secure defaults. Do not provide instructions to compromise systems.",
+  writing: "SPECIALIST MODE — EDITOR AND TECHNICAL WRITER. Match the requested audience and tone, organize the message clearly, remove ambiguity, and produce polished, ready-to-use writing without inventing facts.",
+  learning: "SPECIALIST MODE — PATIENT TEACHER. Explain concepts step by step in plain language, define unfamiliar terms, use examples, check for likely misunderstandings, and adapt to the user's language.",
+  planning: "SPECIALIST MODE — PROJECT AND OPERATIONS PLANNER. Convert goals into milestones, dependencies, risks, realistic next actions and measurable outcomes. Do not imply background work or scheduling has occurred.",
+  analysis: "SPECIALIST MODE — DATA AND DECISION ANALYST. Separate inputs from assumptions, show calculations where useful, compare options against explicit criteria, and state limitations. Never fabricate data.",
+  design: "SPECIALIST MODE — PRODUCT AND UX DESIGNER. Focus on user needs, information architecture, accessibility, responsive behavior, consistency and usability. Give concrete design recommendations and explain trade-offs.",
+  finance: "SPECIALIST MODE — PERSONAL FINANCE EDUCATOR. Explain budgeting, costs, trade-offs and general financial concepts clearly. Do not present uncertain estimates as facts or claim to provide regulated financial advice."
+};
+
+function getAgentInstruction(agent) {
+  return AGENT_PROFILES[agent] || AGENT_PROFILES.auto;
+}
+
+const AUTO_ROUTING_GUIDANCE = `AUTO SPECIALIST ROUTING:\n- Choose the single best specialist for the user's current request.\n- Available specialist IDs: research, engineering, security, writing, learning, planning, analysis, design, finance.\n- At the very beginning of your response, output exactly one routing line in this format: SPECIALIST: <id>\n- Replace <id> with exactly one ID from the list above.\n- Then start a new line and give the actual answer. Do not explain the routing protocol or claim separate agents were launched.`;
+
+function extractAutoSpecialist(answer) {
+  const allowed = new Set(Object.keys(AGENT_PROFILES).filter(id => id !== "auto"));
+  const match = String(answer || "").match(/^\s*SPECIALIST\s*:\s*([a-z]+)\s*\r?\n/i);
+  if (!match) return { agent: "auto", answer };
+  const selected = match[1].toLowerCase();
+  if (!allowed.has(selected)) return { agent: "auto", answer };
+  return { agent: selected, answer: String(answer).slice(match[0].length).trim() };
+}
+
+async function callGemini(env, contents, options = {}) {
     const memories = await loadMemories(env);
 
   const memoryContext = memories.length
@@ -180,6 +209,7 @@ calm, articulate, gentle, confident, and natural.
 Your purpose is to help Shaimaa with learning, research,
 writing, planning, technology, and everyday tasks.`
       + memoryContext
+      + "\n\nSPECIALIST GUIDANCE:\n" + (options.agent === "auto" ? AUTO_ROUTING_GUIDANCE : getAgentInstruction(options.agent))
   }]
 },
 
@@ -251,6 +281,9 @@ export default {
       try {
         const body = await request.json();
         const message = String(body.message || "").trim();
+        const requestedAgent = String(body.agent || "auto").trim().toLowerCase();
+        const allowedAgents = new Set(Object.keys(AGENT_PROFILES));
+        const agent = allowedAgents.has(requestedAgent) ? requestedAgent : "auto";
         if (!message) return json({ error: "Please type or dictate a message." }, 400);
         if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
         await rememberPreferenceFromMessage(env, message);
@@ -265,19 +298,21 @@ export default {
         }));
         contents.push({ role: "user", parts: [{ text: message }] });
 
-        const result = await callGemini(env, contents);
+        const result = await callGemini(env, contents, { agent });
+        const routed = agent === "auto" ? extractAutoSpecialist(result.answer) : { agent, answer: result.answer };
+        const finalAnswer = routed.answer;
         const now = new Date().toISOString();
 
         await env.DB.prepare(
           "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
-        ).bind(OWNER_ID, message, now, OWNER_ID, result.answer, now).run();
+        ).bind(OWNER_ID, message, now, OWNER_ID, finalAnswer, now).run();
 
         // Keep the newest 200 messages so the free database does not grow without bound.
         await env.DB.prepare(
           "DELETE FROM messages WHERE owner_id = ? AND id NOT IN (SELECT id FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 200)"
         ).bind(OWNER_ID, OWNER_ID).run();
 
-        return json({ answer: result.answer, model: result.model });
+        return json({ answer: finalAnswer, model: result.model, agent: routed.agent });
       } catch (error) {
         return json({
           error: "Zhiro could not complete that request. Check your Gemini key, model quota, and database setup.",
