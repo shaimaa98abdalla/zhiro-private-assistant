@@ -35,6 +35,7 @@
     .login-card h2{margin:0 0 8px}.login-card p{color:var(--muted);font-size:14px}
     .login-card input{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:#0b1423;color:white;margin:8px 0 12px}
     .login-card button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);font-weight:800;color:#092019}
+    .shell{max-width:1040px;padding:28px 22px} header{position:sticky;top:0;z-index:2;background:rgba(11,18,32,.9);backdrop-filter:blur(16px);border:1px solid rgba(110,231,194,.12);border-radius:20px;padding:14px 16px;margin-bottom:10px}.logo{box-shadow:0 8px 28px rgba(110,231,194,.18)}.welcome{background:linear-gradient(145deg,rgba(110,231,194,.08),rgba(110,168,255,.07));border:1px solid var(--line);border-radius:24px;padding:48px 24px}.entry{box-shadow:0 14px 40px rgba(0,0,0,.22);border-color:#344761}.send{min-width:92px;transition:transform .15s,filter .15s}.send:hover{filter:brightness(1.08);transform:translateY(-1px)}.bubble{box-shadow:0 8px 24px rgba(0,0,0,.12)}.assistant{border-radius:6px 18px 18px 18px}.user{border-radius:18px 6px 18px 18px}.tools .smallbtn{background:rgba(23,38,60,.8)}#status{padding:6px 4px;min-height:28px}
     @media(max-width:560px){.shell{padding:14px 12px}.bubble{max-width:94%}.hint{width:100%;margin-left:0}.top-actions select{max-width:118px}}
   </style>
 </head>
@@ -60,18 +61,6 @@
           <option value="ku-IQ">Kurdish Sorani</option>
           <option value="ar-IQ">Arabic</option>
         </select>
-        <select id="agent" aria-label="Specialist mode" title="Choose a specialist for this message">
-          <option value="auto">Auto specialist</option>
-          <option value="research">Research analyst</option>
-          <option value="engineering">Software engineer</option>
-          <option value="security">Security reviewer</option>
-          <option value="writing">Writer & editor</option>
-          <option value="learning">Patient teacher</option>
-          <option value="planning">Project planner</option>
-          <option value="analysis">Data analyst</option>
-          <option value="design">Product & UX designer</option>
-          <option value="finance">Finance educator</option>
-        </select>
         <button class="smallbtn" id="lock" title="Lock Zhiro">Lock</button>
       </div>
     </header>
@@ -79,9 +68,9 @@
     <main>
       <div id="messages">
         <div class="welcome" id="welcome">
-          <strong>ئێوە بەخێربێن · Welcome</strong>
-          Ask me anything. You can type, use your microphone, or listen to my replies.
-          <div class="sub" style="margin-top:12px">English · کوردی سۆرانی · العربية</div>
+          <strong>Welcome to Zhiro · بەخێربێن</strong>
+          Your private AI partner. Ask a question, request research, or give me a task.
+          <div class="sub" style="margin-top:12px">I choose the right specialist team automatically · English · کوردی سۆرانی · العربية</div>
         </div>
       </div>
       <div id="status" role="status"></div>
@@ -110,7 +99,7 @@
 </div>
   <div id="approvalPanel" class="hidden" style="background:#121d30;border:1px solid #26364e;border-radius:16px;padding:16px;margin:12px 0">
   <h2>🛡️ Zhiro's Approval Center</h2>
-  <p class="sub">Review actions waiting for your permission.</p>
+  <p class="sub">Pending requests appear here automatically. Reply in chat: approve #ID or reject #ID.</p>
   <div id="approvalList">Loading approvals…</div>
   <button class="smallbtn" id="closeApprovals">Close</button>
 </div>
@@ -124,6 +113,12 @@
   function status(message, isError=false) {
     $("status").textContent = message;
     $("status").className = isError ? "error" : "";
+  }
+  function shouldUseTeam(text) {
+    const s = String(text || "").toLowerCase();
+    return /research|investigat|compare|comparison|latest|current|sources|evidence|report|market|study|analy[sz]e|deep dive|ابحث|بحث|دراسة|تحليل|قارن|مصادر|توێژینەوە|لێکۆڵینەوە|بەراورد|سەرچاوە/.test(s)
+      || /step.by.step|complete plan|full plan|build .* and|design .* and|create .* and|several|multiple|project|strategy|roadmap|پلانی تەواو|پڕۆژە/.test(s)
+      || s.length > 900;
   }
   const AGENT_LABELS = {
     auto: "Auto specialist",
@@ -261,9 +256,9 @@ item.append(title, content, edit, remove);
     list.replaceChildren();
 
     if (!data.approvals || data.approvals.length === 0) {
-      list.textContent = "No pending approvals.";
-      return;
+      $("approvalPanel").classList.add("hidden"); list.textContent = ""; return;
     }
+    $("approvalPanel").classList.remove("hidden");
 
     data.approvals.forEach(approval => {
       const item = document.createElement("div");
@@ -285,34 +280,10 @@ item.append(title, content, edit, remove);
       const expiry = document.createElement("p");
       expiry.textContent = "Expires: " + new Date(approval.expires_at).toLocaleString();
 
-      const approve = document.createElement("button");
-      approve.className = "smallbtn";
-      approve.textContent = "Approve";
-
-      const reject = document.createElement("button");
-      reject.className = "smallbtn";
-      reject.textContent = "Reject";
-
-      async function decide(decision) {
-        try {
-          await api("/api/approvals/decision", {
-            method: "POST",
-            body: JSON.stringify({
-              id: approval.id,
-              decision
-            })
-          });
-
-          await loadApprovals();
-        } catch (error) {
-          status(error.message, true);
-        }
-      }
-
-      approve.addEventListener("click", () => decide("approved"));
-      reject.addEventListener("click", () => decide("rejected"));
-
-      item.append(title, description, payloadTitle, payloadDetails, expiry, approve, reject);
+      const instruction = document.createElement("p");
+      instruction.textContent = "Reply in chat: approve #" + approval.id + " or reject #" + approval.id;
+      instruction.style.color = "var(--accent)";
+      item.append(title, description, payloadTitle, payloadDetails, expiry, instruction);
       list.appendChild(item);
     });
   } catch (error) {
@@ -328,6 +299,7 @@ item.append(title, content, edit, remove);
       $("login").classList.add("hidden");
       $("loginError").textContent = "";
       await loadHistory();
+      await loadApprovals();
     } catch (e) {
       $("loginError").textContent = e.message;
       code = "";
@@ -338,44 +310,23 @@ item.append(title, content, edit, remove);
     if (!text) return;
     $("message").value = "";
     addBubble("user", text);
-    status($("agent").value === "auto" ? "Zhiro is choosing the best specialist…" : "Zhiro is thinking…");
+    const useTeam = shouldUseTeam(text);
+    status(useTeam ? "Zhiro is assigning parallel specialists automatically…" : "Zhiro is choosing the best specialist…");
     $("send").disabled = true;
     try {
-      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent: $("agent").value})});
+      const data = useTeam
+        ? await api("/api/team", {method:"POST", body:JSON.stringify({message:text})})
+        : await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent:"auto"})});
       lastReply = data.answer || "";
-      const specialistLabel = AGENT_LABELS[data.agent] || AGENT_LABELS.auto;
-      addBubble("assistant", lastReply, specialistLabel);
-      status("");
+      const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
+      const label = data.mode === "team" ? "Intelligence Team · " + done.join(" + ") : (AGENT_LABELS[data.agent] || AGENT_LABELS.auto);
+      addBubble("assistant", lastReply, label);
+      status(data.partial ? "Team completed partially." : "");
+      if (data.approvalDecision) await loadApprovals();
     } catch (e) {
       status(e.message, true);
       addBubble("assistant", "I couldn't complete that request. Please check the error message below and try again.");
     } finally { $("send").disabled = false; }
-  }
-  async function sendTeamMessage() {
-    const text = $("message").value.trim();
-    if (!text) return;
-    $("message").value = "";
-    addBubble("user", text);
-    status("Zhiro is coordinating 3 workers in parallel… this uses more Gemini requests.");
-    $("send").disabled = true;
-    $("teamSend").disabled = true;
-    try {
-      const data = await api("/api/team", {
-        method: "POST",
-        body: JSON.stringify({ message: text })
-      });
-      lastReply = data.answer || "";
-      const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
-      const failed = (data.workers || []).filter(worker => worker.status === "failed").map(worker => worker.label);
-      addBubble("assistant", lastReply, "Intelligence Team · " + (done.join(" + ") || "Team"));
-      status(failed.length ? "Team completed partially. Not completed: " + failed.join(", ") : "Team completed: " + done.join(" · "));
-    } catch (e) {
-      status(e.message, true);
-      addBubble("assistant", "The team could not complete this task. Your normal Send option is still available.");
-    } finally {
-      $("send").disabled = false;
-      $("teamSend").disabled = false;
-    }
   }
   function startMic() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -449,8 +400,7 @@ $("closeMemories").addEventListener("click", () => {
 });
   $("unlock").addEventListener("click", unlock);
   $("accessCode").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
-  $("send").addEventListener("click", sendMessage);\n  $("teamSend").addEventListener("click", sendTeamMessage);
-  $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+  $("send").addEventListener("click", sendMessage);\n  $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
   $("mic").addEventListener("click", startMic);
   $("speak").addEventListener("click", readLast);
   $("stop").addEventListener("click", () => { if (recognition) recognition.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); status(""); });
