@@ -132,6 +132,17 @@ function getAgentInstruction(agent) {
   return AGENT_PROFILES[agent] || AGENT_PROFILES.auto;
 }
 
+const AUTO_ROUTING_GUIDANCE = `AUTO SPECIALIST ROUTING:\n- Choose the single best specialist for the user's current request.\n- Available specialist IDs: research, engineering, security, writing, learning, planning, analysis, design, finance.\n- At the very beginning of your response, output exactly one routing line in this format: SPECIALIST: <id>\n- Replace <id> with exactly one ID from the list above.\n- Then start a new line and give the actual answer. Do not explain the routing protocol or claim separate agents were launched.`;
+
+function extractAutoSpecialist(answer) {
+  const allowed = new Set(Object.keys(AGENT_PROFILES).filter(id => id !== "auto"));
+  const match = String(answer || "").match(/^\\s*SPECIALIST\\s*:\\s*([a-z]+)\\s*\\r?\\n/i);
+  if (!match) return { agent: "auto", answer };
+  const selected = match[1].toLowerCase();
+  if (!allowed.has(selected)) return { agent: "auto", answer };
+  return { agent: selected, answer: String(answer).slice(match[0].length).trim() };
+}
+
 async function callGemini(env, contents, options = {}) {
     const memories = await loadMemories(env);
 
@@ -198,7 +209,7 @@ calm, articulate, gentle, confident, and natural.
 Your purpose is to help Shaimaa with learning, research,
 writing, planning, technology, and everyday tasks.`
       + memoryContext
-      + "\n\nSPECIALIST GUIDANCE:\n" + getAgentInstruction(options.agent)
+      + "\n\nSPECIALIST GUIDANCE:\n" + (options.agent === "auto" ? AUTO_ROUTING_GUIDANCE : getAgentInstruction(options.agent))
   }]
 },
 
@@ -288,18 +299,20 @@ export default {
         contents.push({ role: "user", parts: [{ text: message }] });
 
         const result = await callGemini(env, contents, { agent });
+        const routed = agent === "auto" ? extractAutoSpecialist(result.answer) : { agent, answer: result.answer };
+        const finalAnswer = routed.answer;
         const now = new Date().toISOString();
 
         await env.DB.prepare(
           "INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)"
-        ).bind(OWNER_ID, message, now, OWNER_ID, result.answer, now).run();
+        ).bind(OWNER_ID, message, now, OWNER_ID, finalAnswer, now).run();
 
         // Keep the newest 200 messages so the free database does not grow without bound.
         await env.DB.prepare(
           "DELETE FROM messages WHERE owner_id = ? AND id NOT IN (SELECT id FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 200)"
         ).bind(OWNER_ID, OWNER_ID).run();
 
-        return json({ answer: result.answer, model: result.model, agent });
+        return json({ answer: finalAnswer, model: result.model, agent: routed.agent });
       } catch (error) {
         return json({
           error: "Zhiro could not complete that request. Check your Gemini key, model quota, and database setup.",
