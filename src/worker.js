@@ -222,7 +222,7 @@ function extractAutoSpecialist(answer) {
 const CUT_OFF_NOTICE = "\n\n⚠️ Reply cut off. Ask me to continue. · الرد غير مكتمل · وەڵامەکە تەواو نەبوو";
 
 // ---- Live web research (SearXNG). No paid search API key is required. ----
-const RESEARCH_REQUEST = /\\bresearch\\b|\\binvestigat|\\bdeep dive\\b|\\b(search|browse) (the )?(web|internet|online)\\b|\\bsearch for\\b|\\blook (it |this )?up\\b|\\blatest\\b|\\bup[- ]to[- ]date\\b|\\bcurrent (news|events|price|version|developments)\\b|\\bnews (about|on)\\b|\\btoday'?s news\\b|\\bwith sources\\b|\\bcite sources\\b|ابحث|بحث عن|مع المصادر|أحدث|آخر الأخبار|توێژینەوە|لێکۆڵینەوە|بگەڕێ|گەڕان بکە|نوێترین|دوایین هەواڵ|لەگەڵ سەرچاوە/i;
+const RESEARCH_REQUEST = /\bresearch\b|\binvestigat|\bdeep dive\b|\b(search|browse) (the )?(web|internet|online)\b|\bsearch for\b|\blook (it |this )?up\b|\blatest\b|\bup[- ]to[- ]date\b|\bcurrent (news|events|price|version|developments)\b|\bnews (about|on)\b|\btoday'?s news\b|\bwith sources\b|\bcite sources\b|ابحث|بحث عن|مع المصادر|أحدث|آخر الأخبار|توێژینەوە|لێکۆڵینەوە|بگەڕێ|گەڕان بکە|نوێترین|دوایین هەواڵ|لەگەڵ سەرچاوە/i;
 const SOURCES_MARK = "🔎 Web sources:";
 
 async function searchWeb(env, query) {
@@ -237,8 +237,8 @@ async function searchWeb(env, query) {
     if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.hash) {
       return { problem: "The SearXNG endpoint must be a valid HTTPS URL without embedded credentials." };
     }
-    if (!endpoint.pathname.replace(/\\/+$/, "").endsWith("/search")) {
-      endpoint.pathname = endpoint.pathname.replace(/\\/+$/, "") + "/search";
+    if (!endpoint.pathname.replace(/\/+$/, "").endsWith("/search")) {
+      endpoint.pathname = endpoint.pathname.replace(/\/+$/, "") + "/search";
     }
   } catch {
     return { problem: "The SearXNG endpoint URL is invalid." };
@@ -287,8 +287,8 @@ async function searchWeb(env, query) {
       seen.add(url.href);
       sources.push({
         url: url.href,
-        title: String(item.title || url.hostname).replace(/\\s+/g, " ").slice(0, 150),
-        content: String(item.content || item.description || item.snippet || "").replace(/\\s+/g, " ").slice(0, 1500)
+        title: String(item.title || url.hostname).replace(/\s+/g, " ").slice(0, 150),
+        content: String(item.content || item.description || item.snippet || "").replace(/\s+/g, " ").slice(0, 1500)
       });
       if (sources.length >= 6) break;
     }
