@@ -375,6 +375,25 @@ export default {
         if (!message) return json({ error: "Please type or dictate a message." }, 400);
         if (message.length > 6000) return json({ error: "Please keep each message under 6,000 characters." }, 413);
         await rememberPreferenceFromMessage(env, message);
+        const decisionMatch = message.match(/^\\s*(approve|confirm|reject|deny)\\s*#?(\\d+)\\s*$/i);
+        if (decisionMatch) {
+          const id = Number(decisionMatch[2]);
+          const decision = /^(approve|confirm)$/i.test(decisionMatch[1]) ? "approved" : "rejected";
+          const now = new Date().toISOString();
+          const approval = await env.DB.prepare("SELECT payload, payload_hash, status, expires_at FROM approvals WHERE owner_id = ? AND id = ? LIMIT 1").bind(OWNER_ID, id).first();
+          if (!approval || approval.status !== "pending") return json({ answer: "That approval is not pending. Nothing was changed.", approvalDecision: true }, 409);
+          if (approval.expires_at <= now) {
+            await env.DB.prepare("UPDATE approvals SET status = 'expired' WHERE owner_id = ? AND id = ? AND status = 'pending'").bind(OWNER_ID, id).run();
+            return json({ answer: "That approval has expired. Nothing was approved.", approvalDecision: true }, 409);
+          }
+          const currentHash = await createPayloadHash(approval.payload, env);
+          if (!approval.payload_hash || currentHash !== approval.payload_hash) return json({ error: "Security check failed: approval details changed. Nothing was approved." }, 409);
+          const updated = await env.DB.prepare("UPDATE approvals SET status = ?, approved_at = ? WHERE owner_id = ? AND id = ? AND status = 'pending' AND expires_at > ? AND payload_hash = ? AND payload = ?").bind(decision, decision === "approved" ? now : null, OWNER_ID, id, now, approval.payload_hash, approval.payload).run();
+          if (!updated.meta.changes) return json({ error: "Approval changed or was already decided. Nothing was approved." }, 409);
+          const answer = decision === "approved" ? "Approval #" + id + " is approved for its exact recorded action. Approval alone does not execute the action." : "Approval #" + id + " is rejected. The action must not be executed.";
+          await env.DB.prepare("INSERT INTO messages (owner_id, role, content, created_at) VALUES (?, 'user', ?, ?), (?, 'model', ?, ?)").bind(OWNER_ID, message, now, OWNER_ID, answer, now).run();
+          return json({ answer, approvalDecision: true, approval_id: id, status: decision });
+        }
 
         const prior = await env.DB.prepare(
           "SELECT role, content FROM messages WHERE owner_id = ? ORDER BY id DESC LIMIT 12"
