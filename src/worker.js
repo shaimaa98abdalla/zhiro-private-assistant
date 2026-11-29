@@ -198,7 +198,7 @@ calm, articulate, gentle, confident, and natural.
 Your purpose is to help Shaimaa with learning, research,
 writing, planning, technology, and everyday tasks.`
       + memoryContext
-      + "\\n\\nSPECIALIST GUIDANCE:\\n" + getAgentInstruction(options.agent)
+      + "\n\nSPECIALIST GUIDANCE:\n" + getAgentInstruction(options.agent)
   }]
 },
 
