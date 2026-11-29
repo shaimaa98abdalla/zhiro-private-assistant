@@ -524,7 +524,22 @@ $("closeMemories").addEventListener("click", () => {
       if (entry.method === 0) expanded = compressed;
       else if (entry.method === 8) {
         const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-        expanded = new Uint8Array(await new Response(stream).arrayBuffer());
+        const reader = stream.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          total += part.value.length;
+          if (total > entry.uncompressedSize || total > 2 * 1024 * 1024) {
+            await reader.cancel();
+            throw new Error("The expanded Office document is too large or does not match its archive size.");
+          }
+          chunks.push(part.value);
+        }
+        expanded = new Uint8Array(total);
+        let position = 0;
+        for (const chunk of chunks) { expanded.set(chunk, position); position += chunk.length; }
       } else throw new Error("This Office file uses an unsupported compression method.");
       if (expanded.length !== entry.uncompressedSize) throw new Error("The Office document could not be safely expanded.");
       return new TextDecoder().decode(expanded);
