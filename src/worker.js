@@ -463,7 +463,7 @@ export default {
         if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
         const body = parsed.body;
         const message = String(body.message || "").trim();
-        const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
+        const displayMessage = String(body.displayMessage || message).trim().slice(0, 12000);
         if (!message) return json({ error: "Please describe the task for the team." }, 400);
         if (message.length > 12000) return json({ error: "Please keep team tasks and attached text under 12,000 characters." }, 413);
 
@@ -561,7 +561,7 @@ export default {
         if (!parsed.ok) return json({ error: parsed.error }, parsed.status);
         const body = parsed.body;
         const message = String(body.message || "").trim();
-        const displayMessage = String(body.displayMessage || message).trim().slice(0, 1000);
+        const displayMessage = String(body.displayMessage || message).trim().slice(0, 16000);
         const attachment = body.attachment;
         let filePart = null;
         if (attachment !== undefined && attachment !== null) {
