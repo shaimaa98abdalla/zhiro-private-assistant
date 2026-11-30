@@ -4,39 +4,70 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Zhiro">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>Zhiro — ژیرۆ</title>
   <style>
-    :root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#26364e;--text:#edf3fb;--muted:#9aabc1;--accent:#6ee7c2}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#1c3450,var(--bg) 55%);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
-    .shell{max-width:900px;margin:auto;padding:24px 16px;display:flex;flex-direction:column;min-height:100vh}
-    header{display:flex;align-items:center;gap:12px;padding:8px 2px 20px;border-bottom:1px solid var(--line)}
-    .logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#6ee7c2,#6ea8ff);display:grid;place-items:center;color:#071522;font-weight:900;font-size:22px}
-    h1{font-size:22px;margin:0} .sub{font-size:13px;color:var(--muted)}
-    .top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
-    select,button,input{font:inherit}select,.smallbtn{background:#17263c;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px}
-    main{flex:1;display:flex;flex-direction:column;gap:14px;padding:20px 0}
-    #messages{display:flex;flex-direction:column;gap:12px}
-    .bubble{max-width:85%;padding:13px 15px;border-radius:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
-    .specialist-label{font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
-    .user{align-self:flex-end;background:#214a50;border:1px solid #34746d}
-    .assistant{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
-    .welcome{margin:auto;text-align:center;max-width:560px;padding:34px 16px;color:var(--muted)}
-    .welcome strong{display:block;color:var(--text);font-size:23px;margin-bottom:8px}
-    .composer{position:sticky;bottom:0;background:rgba(11,18,32,.94);padding:12px 0 6px}
-    .entry{display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
-    textarea{flex:1;resize:vertical;min-height:48px;max-height:160px;background:transparent;border:0;outline:0;color:var(--text);padding:10px;font:inherit}
-    button{cursor:pointer}.send{background:var(--accent);color:#092019;border:0;border-radius:12px;padding:0 18px;font-weight:750}
-    .tools{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
-    .hint{font-size:12px;color:var(--muted);margin-left:auto}
-    #status{font-size:13px;color:var(--muted);min-height:20px;padding:0 3px}
-    .error{color:#ffb4b4}.hidden{display:none!important}
-    #login{position:fixed;inset:0;background:rgba(4,9,17,.94);display:grid;place-items:center;padding:20px;z-index:5}
-    .login-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px}
-    .login-card h2{margin:0 0 8px}.login-card p{color:var(--muted);font-size:14px}
-    .login-card input{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:#0b1423;color:white;margin:8px 0 12px}
-    .login-card button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);font-weight:800;color:#092019}
-    @media(max-width:560px){.shell{padding:14px 12px}.bubble{max-width:94%}.hint{width:100%;margin-left:0}.top-actions select{max-width:118px}}
-  </style>
+:root{color-scheme:dark;--bg:#050b15;--panel:#0b1625;--panel2:#101f32;--line:rgba(133,177,215,.16);--text:#edf6ff;--muted:#8fa5bb;--cyan:#72e6f2;--blue:#6d9dff;--gold:#c7d9ee;--shadow:0 24px 80px rgba(0,0,0,.42)}
+*{box-sizing:border-box}
+html{min-height:100%;scroll-behavior:smooth}
+body{margin:0;min-height:100vh;color:var(--text);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 50% -18%,rgba(36,104,145,.28),transparent 48%),radial-gradient(ellipse at 100% 65%,rgba(26,71,116,.12),transparent 42%),var(--bg)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.18;background-image:linear-gradient(rgba(130,190,220,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(130,190,220,.045) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 80%)}
+.shell{position:relative;z-index:1;max-width:1120px;margin:auto;padding:26px 28px 34px;min-height:100vh;display:flex;flex-direction:column}
+header{position:sticky;top:12px;z-index:3;display:flex;align-items:center;gap:14px;padding:13px 17px;border:1px solid rgba(114,230,242,.16);border-radius:18px;background:rgba(7,17,29,.82);backdrop-filter:blur(22px);box-shadow:0 12px 44px rgba(0,0,0,.2)}
+.logo{width:46px;height:46px;flex:0 0 46px;border-radius:15px;display:grid;place-items:center;color:#06121c;font-size:25px;font-weight:900;background:linear-gradient(145deg,#a8f5f5,#5ba9dd 60%,#8ba7ff);box-shadow:0 0 28px rgba(94,210,235,.25),inset 0 1px rgba(255,255,255,.8)}
+h1{margin:0;font-size:20px;letter-spacing:.04em;font-weight:750}header .sub{margin-top:1px}
+.sub{font-size:12px;color:var(--muted)}
+.top-actions{margin-left:auto;display:flex;gap:9px;align-items:center}
+select,button,input,textarea{font:inherit}
+select,.smallbtn{color:#d8e8f7;background:rgba(17,34,53,.88);border:1px solid var(--line);border-radius:11px;padding:9px 12px;transition:border-color .2s,background .2s,transform .2s}
+select:focus,.smallbtn:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid rgba(114,230,242,.55);outline-offset:2px}
+button{cursor:pointer}
+.smallbtn:hover{border-color:rgba(114,230,242,.5);background:#142a40;transform:translateY(-1px)}
+main{flex:1;display:flex;flex-direction:column;gap:16px;padding:30px 0 20px}
+#messages{width:100%;display:flex;flex-direction:column;gap:16px}
+.welcome{position:relative;isolation:isolate;overflow:hidden;min-height:390px;margin:auto;width:min(100%,820px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 28px;border:1px solid rgba(114,230,242,.18);border-radius:28px;background:linear-gradient(145deg,rgba(13,32,49,.94),rgba(8,19,32,.96));box-shadow:var(--shadow)}
+.welcome:before{content:"";position:absolute;z-index:-1;width:340px;height:340px;top:-205px;left:calc(50% - 170px);border-radius:50%;background:rgba(77,195,225,.2);filter:blur(75px)}
+.welcome:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(120deg,transparent 20%,rgba(114,230,242,.035) 50%,transparent 80%);pointer-events:none}
+.orb{position:relative;width:116px;height:116px;margin:0 auto 28px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 28%,#e2ffff 0,#8de9f0 12%,#3689b7 36%,#102c4a 66%,#071321 72%);box-shadow:0 0 22px rgba(114,230,242,.5),0 0 65px rgba(63,160,211,.26),inset 0 0 20px rgba(219,255,255,.5);animation:orbPulse 5s ease-in-out infinite}
+.orb:before,.orb:after{content:"";position:absolute;inset:-12px;border:1px solid rgba(114,230,242,.35);border-radius:50%;transform:rotateX(68deg) rotateZ(-18deg)}
+.orb:after{inset:-21px;transform:rotateX(68deg) rotateZ(42deg);border-color:rgba(109,157,255,.28)}
+.orb span{font-size:42px;font-weight:800;color:#eaffff;text-shadow:0 0 18px #fff}
+@keyframes orbPulse{0%,100%{filter:brightness(.95);transform:scale(1)}50%{filter:brightness(1.15);transform:scale(1.035)}}
+.welcome strong{display:block;color:var(--text);font-size:clamp(26px,4vw,38px);letter-spacing:.015em;margin-bottom:10px;font-weight:650}
+.welcome-copy{max-width:560px;color:#a8bdcf;font-size:15px}
+.welcome .sub{margin-top:18px;letter-spacing:.04em}
+.bubble{max-width:82%;padding:16px 19px;border-radius:18px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 12px 34px rgba(0,0,0,.18)}
+.specialist-label{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan);margin-bottom:9px}
+.user{align-self:flex-end;background:linear-gradient(135deg,#173d54,#17434b);border:1px solid rgba(114,230,242,.24);border-radius:18px 5px 18px 18px}
+.assistant{align-self:flex-start;background:linear-gradient(145deg,rgba(14,29,46,.98),rgba(10,22,36,.98));border:1px solid var(--line);border-radius:5px 18px 18px 18px}
+.composer{position:sticky;bottom:0;z-index:2;width:100%;padding:13px 0 5px;background:linear-gradient(to bottom,rgba(5,11,21,0),rgba(5,11,21,.94) 22%)}
+.entry{display:flex;gap:10px;align-items:flex-end;padding:10px;background:rgba(11,25,41,.96);border:1px solid rgba(114,230,242,.22);border-radius:19px;box-shadow:0 16px 50px rgba(0,0,0,.38),0 0 28px rgba(67,166,196,.07);transition:border-color .2s}
+.entry:focus-within{border-color:rgba(114,230,242,.55);box-shadow:0 16px 50px rgba(0,0,0,.38),0 0 28px rgba(67,166,196,.13)}
+textarea{flex:1;resize:vertical;min-height:50px;max-height:170px;background:transparent;border:0;outline:0;color:var(--text);padding:11px 12px;font-size:15px}
+textarea::placeholder{color:#71889e}
+.send{min-width:104px;height:48px;padding:0 20px;color:#06151e;background:linear-gradient(135deg,#b5f7f3,#6fc8e6 58%,#8baaff);border:0;border-radius:13px;font-weight:800;letter-spacing:.02em;box-shadow:0 6px 22px rgba(91,194,222,.2);transition:filter .2s,transform .2s}
+.send:hover{filter:brightness(1.08);transform:translateY(-1px)}.send:disabled{opacity:.55;cursor:wait;transform:none}
+.tools{display:flex;gap:8px;align-items:center;margin-top:11px;flex-wrap:wrap}
+.tools .smallbtn{font-size:12px;padding:8px 11px;background:rgba(12,28,44,.8)}
+.hint{font-size:11px;color:#71889e;margin-left:auto}
+#status{font-size:12px;color:var(--muted);min-height:25px;padding:7px 5px;letter-spacing:.02em}
+.error{color:#ffaaaa}.hidden{display:none!important}
+#login{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 35%,rgba(32,91,125,.25),transparent 55%),rgba(3,8,15,.97);backdrop-filter:blur(18px)}
+.login-card{width:min(430px,100%);padding:34px;border-radius:24px;text-align:center;background:linear-gradient(145deg,#102237,#091523);border:1px solid rgba(114,230,242,.22);box-shadow:var(--shadow)}
+.login-card .logo{margin:0 auto 22px;width:60px;height:60px;font-size:30px}
+.login-card h2{margin:0 0 8px;font-size:25px}.login-card p{color:var(--muted);font-size:13px}
+.login-card input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:#071321;color:white;margin:10px 0 14px}
+.login-card button{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#b5f7f3,#72c9e8);font-weight:850;color:#071722}
+#memoryPanel,#approvalPanel{position:relative;z-index:1;max-width:1064px;margin:12px auto;padding:20px 22px!important;background:linear-gradient(145deg,#102237,#0a1726)!important;border:1px solid var(--line)!important;border-radius:18px!important;box-shadow:var(--shadow)}
+#memoryPanel h2,#approvalPanel h2{font-size:18px}
+#memoryList>div,#approvalList>div{border-color:var(--line)!important}
+#memoryPanel p,#approvalPanel p{color:#a8bdcf}
+pre{max-width:100%;overflow:auto}
+@media(max-width:640px){.shell{padding:14px 13px 24px}header{top:6px;padding:10px 11px;border-radius:15px}.logo{width:40px;height:40px;flex-basis:40px}h1{font-size:17px}.top-actions{gap:6px}.top-actions select{max-width:105px;padding:8px 7px;font-size:12px}.top-actions .smallbtn{padding:8px;font-size:12px}main{padding:20px 0 12px}.welcome{min-height:330px;padding:35px 19px}.orb{width:92px;height:92px}.orb span{font-size:34px}.bubble{max-width:95%;padding:13px 15px}.entry{padding:7px;gap:5px}.send{min-width:78px;padding:0 12px}textarea{padding:10px 7px;font-size:14px}.hint{width:100%;margin-left:2px}.tools{gap:6px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+</style>
 </head>
 <body>
   <div id="login">
@@ -53,24 +84,12 @@
   <div class="shell">
     <header>
       <div class="logo">ژ</div>
-      <div><h1>Zhiro <span dir="rtl">ژیرۆ</span></h1><div class="sub">Your private AI assistant</div></div>
+      <div><h1>ZHIRO <span dir="rtl">ژیرۆ</span></h1><div class="sub">PERSONAL INTELLIGENCE SYSTEM</div></div>
       <div class="top-actions">
         <select id="language" aria-label="Voice language">
           <option value="en-US">English</option>
           <option value="ku-IQ">Kurdish Sorani</option>
           <option value="ar-IQ">Arabic</option>
-        </select>
-        <select id="agent" aria-label="Specialist mode" title="Choose a specialist for this message">
-          <option value="auto">Auto specialist</option>
-          <option value="research">Research analyst</option>
-          <option value="engineering">Software engineer</option>
-          <option value="security">Security reviewer</option>
-          <option value="writing">Writer & editor</option>
-          <option value="learning">Patient teacher</option>
-          <option value="planning">Project planner</option>
-          <option value="analysis">Data analyst</option>
-          <option value="design">Product & UX designer</option>
-          <option value="finance">Finance educator</option>
         </select>
         <button class="smallbtn" id="lock" title="Lock Zhiro">Lock</button>
       </div>
@@ -79,9 +98,10 @@
     <main>
       <div id="messages">
         <div class="welcome" id="welcome">
-          <strong>ئێوە بەخێربێن · Welcome</strong>
-          Ask me anything. You can type, use your microphone, or listen to my replies.
-          <div class="sub" style="margin-top:12px">English · کوردی سۆرانی · العربية</div>
+          <div class="orb" aria-hidden="true"><span>ژ</span></div>
+          <strong>At your service.</strong>
+          <div class="welcome-copy">Your personal intelligence system is ready. Ask anything, explore an idea, or assign a complex task to the team.</div>
+          <div class="sub">AUTOMATIC INTELLIGENCE ROUTING &nbsp;·&nbsp; ENGLISH &nbsp;·&nbsp; کوردی &nbsp;·&nbsp; العربية</div>
         </div>
       </div>
       <div id="status" role="status"></div>
@@ -94,10 +114,12 @@
       </div>
       <div class="tools">
         <button class="smallbtn" id="mic">🎙 Speak</button>
+        <button class="smallbtn" id="attach">📎 Attach file</button>
+        <input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,text/plain,text/markdown,text/csv,application/json,application/pdf,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <span id="fileLabel" class="hint" aria-live="polite"></span>
         <button class="smallbtn" id="speak">🔊 Read last reply</button>
         <button class="smallbtn" id="stop">■ Stop voice</button>
         <button class="smallbtn" id="memories">🧠 My Memories</button>
-        <button class="smallbtn" id="approvals">🛡️ Approval Center</button>
         <span class="hint">Your Gemini key stays on the server.</span>
       </div>
     </section>
@@ -110,7 +132,7 @@
 </div>
   <div id="approvalPanel" class="hidden" style="background:#121d30;border:1px solid #26364e;border-radius:16px;padding:16px;margin:12px 0">
   <h2>🛡️ Zhiro's Approval Center</h2>
-  <p class="sub">Review actions waiting for your permission.</p>
+  <p class="sub">Pending requests appear here automatically. Reply in chat: approve #ID or reject #ID.</p>
   <div id="approvalList">Loading approvals…</div>
   <button class="smallbtn" id="closeApprovals">Close</button>
 </div>
@@ -120,10 +142,20 @@
   let code = sessionStorage.getItem("zhiro_code") || "";
   let lastReply = "";
   let recognition = null;
+  let attachment = null;
 
   function status(message, isError=false) {
     $("status").textContent = message;
     $("status").className = isError ? "error" : "";
+  }
+  // The Team uses 4 AI requests, so it is reserved for clearly complex tasks.
+  function shouldUseTeam(text) {
+    const s = String(text || "").trim().toLowerCase();
+    if (s.length < 25 || s.length > 12000) return false;
+    if (/deep dive|in-depth|investigate|step.by.step plan|(complete|full|detailed) (plan|report|analysis|study)|roadmap|business plan|research (on|about|into|and)|compare .+ (and|with|vs\.?|versus|to) |توێژینەوە|لێکۆڵینەوە|پلانی تەواو|بەراورد|دراسة (شاملة|مفصلة|عن)|ابحث|خطة (كاملة|شاملة|مفصلة)|قارن/.test(s)) return true;
+    const signals = [/research|study|evidence|sources/, /analy[sz]e|analysis|evaluate/, /plan|strategy|project/, /report|proposal/, /compar/, /design|build/]
+      .filter(pattern => pattern.test(s)).length;
+    return (signals >= 2 && s.length > 80) || s.length > 900;
   }
   const AGENT_LABELS = {
     auto: "Auto specialist",
@@ -137,6 +169,21 @@
     design: "Product & UX designer",
     finance: "Finance educator"
   };
+  const SOURCES_MARK = "🔎 Web sources:";
+  // Only the source list (built by the server) becomes clickable.
+  function fillText(el, role, text) {
+    const at = role === "user" ? -1 : text.lastIndexOf(SOURCES_MARK);
+    if (at < 0) { el.textContent = text; return; }
+    el.textContent = text.slice(0, at);
+    text.slice(at).split(/(https?:\/\/\S+)/).forEach(part => {
+      if (!/^https?:\/\//.test(part)) { el.append(part); return; }
+      const link = document.createElement("a");
+      link.href = part; link.textContent = part;
+      link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.style.color = "var(--cyan)";
+      el.append(link);
+    });
+  }
   function addBubble(role, text, specialist=null) {
     $("welcome").classList.add("hidden");
     const el = document.createElement("div");
@@ -146,10 +193,10 @@
       label.className = "specialist-label";
       label.textContent = "✦ Working as: " + specialist;
       const body = document.createElement("div");
-      body.textContent = text;
+      fillText(body, role, text);
       el.append(label, body);
     } else {
-      el.textContent = text;
+      fillText(el, role, text);
     }
     $("messages").appendChild(el);
     el.scrollIntoView({behavior:"smooth", block:"end"});
@@ -260,10 +307,14 @@ item.append(title, content, edit, remove);
     const list = $("approvalList");
     list.replaceChildren();
 
-    if (!data.approvals || data.approvals.length === 0) {
-      list.textContent = "No pending approvals.";
-      return;
+    if (data.invalid_count) {
+      status(data.invalid_count + " approval request(s) failed the security check and were hidden.", true);
     }
+
+    if (!data.approvals || data.approvals.length === 0) {
+      $("approvalPanel").classList.add("hidden"); list.textContent = ""; return;
+    }
+    $("approvalPanel").classList.remove("hidden");
 
     data.approvals.forEach(approval => {
       const item = document.createElement("div");
@@ -285,69 +336,99 @@ item.append(title, content, edit, remove);
       const expiry = document.createElement("p");
       expiry.textContent = "Expires: " + new Date(approval.expires_at).toLocaleString();
 
-      const approve = document.createElement("button");
-      approve.className = "smallbtn";
-      approve.textContent = "Approve";
-
-      const reject = document.createElement("button");
-      reject.className = "smallbtn";
-      reject.textContent = "Reject";
-
-      async function decide(decision) {
-        try {
-          await api("/api/approvals/decision", {
-            method: "POST",
-            body: JSON.stringify({
-              id: approval.id,
-              decision
-            })
-          });
-
-          await loadApprovals();
-        } catch (error) {
-          status(error.message, true);
-        }
-      }
-
-      approve.addEventListener("click", () => decide("approved"));
-      reject.addEventListener("click", () => decide("rejected"));
-
-      item.append(title, description, payloadTitle, payloadDetails, expiry, approve, reject);
+      const instruction = document.createElement("p");
+      instruction.textContent = "Reply in chat: approve #" + approval.id + " or reject #" + approval.id;
+      instruction.style.color = "var(--cyan)";
+      item.append(title, description, payloadTitle, payloadDetails, expiry, instruction);
       list.appendChild(item);
     });
   } catch (error) {
     $("approvalList").textContent = error.message;
   }
 }
+  let offlineShell = false;
+  function enterOfflineShell() {
+    offlineShell = true;
+    code = "";
+    sessionStorage.removeItem("zhiro_code");
+    $("login").classList.add("hidden");
+    $("send").disabled = true;
+    $("attach").disabled = true;
+    $("fileInput").disabled = true;
+    $("memories").disabled = true;
+    $("mic").disabled = true;
+    $("speak").disabled = true;
+    $("stop").disabled = true;
+    $("message").disabled = true;
+    $("message").placeholder = "Connect to the internet to chat with Zhiro…";
+    $("fileLabel").textContent = "";
+    status("Offline app shell: your interface is available. Connect to the internet and sign in to use Zhiro's private features.");
+  }
   async function unlock() {
     code = $("accessCode").value.trim();
     if (!code) { $("loginError").textContent = "Enter your access code."; return; }
     try {
       await api("/api/history");
       sessionStorage.setItem("zhiro_code", code);
+      localStorage.setItem("zhiro_offline_shell_authorized", "yes");
+      offlineShell = false;
       $("login").classList.add("hidden");
       $("loginError").textContent = "";
+      $("send").disabled = false;
+      $("attach").disabled = false;
+      $("fileInput").disabled = false;
+      $("memories").disabled = false;
+      $("mic").disabled = false;
+      $("speak").disabled = false;
+      $("stop").disabled = false;
+      $("message").disabled = false;
+      $("message").placeholder = "Message Zhiro…";
       await loadHistory();
+      await loadApprovals();
     } catch (e) {
+      if ((e instanceof TypeError || !navigator.onLine) &&
+          localStorage.getItem("zhiro_offline_shell_authorized") === "yes") {
+        enterOfflineShell();
+        return;
+      }
       $("loginError").textContent = e.message;
       code = "";
     }
   }
   async function sendMessage() {
-    const text = $("message").value.trim();
-    if (!text) return;
+    const prompt = $("message").value.trim();
+    const file = attachment;
+    if ((!prompt && !file) || $("send").disabled) return;
+    const userPrompt = prompt || "Please analyze the attached file.";
+    const text = file?.kind === "text"
+      ? userPrompt + "\n\n[Attached text file: " + file.name + "]\n" + file.content
+      : userPrompt;
+    const displayText = userPrompt + (file ? "\n📎 Attached: " + file.name : "");
     $("message").value = "";
-    addBubble("user", text);
-    status($("agent").value === "auto" ? "Zhiro is choosing the best specialist…" : "Zhiro is thinking…");
+    addBubble("user", displayText);
+    const useTeam = file?.kind === "text" || (!file && shouldUseTeam(text));
+    status(useTeam ? "Zhiro is assigning parallel specialists automatically…" : "Zhiro is analyzing your request and attachment…");
     $("send").disabled = true;
     try {
-      const data = await api("/api/chat", {method:"POST", body:JSON.stringify({message:text, agent: $("agent").value})});
+      const payload = {message:text, displayMessage:displayText, agent:"auto"};
+      if (file?.kind === "binary") payload.attachment = {mimeType:file.mimeType, data:file.data};
+      const data = useTeam
+        ? await api("/api/team", {method:"POST", body:JSON.stringify({message:text, displayMessage:displayText})})
+        : await api("/api/chat", {method:"POST", body:JSON.stringify(payload)});
       lastReply = data.answer || "";
-      const specialistLabel = AGENT_LABELS[data.agent] || AGENT_LABELS.auto;
-      addBubble("assistant", lastReply, specialistLabel);
-      status("");
+      const done = (data.workers || []).filter(worker => worker.status === "completed").map(worker => worker.label);
+      const label = data.approvalDecision ? "Approval Center" : data.mode === "team" ? "Intelligence Team · " + done.join(" + ") : (AGENT_LABELS[data.agent] || AGENT_LABELS.auto);
+      addBubble("assistant", lastReply, label);
+      status(data.partial ? "Team completed partially." : "");
+      if (file) {
+        attachment = null;
+        $("fileInput").value = "";
+        $("fileLabel").textContent = "";
+      }
+      if (data.approvalDecision) await loadApprovals();
     } catch (e) {
       status(e.message, true);
+      if (!$("message").value) $("message").value = prompt;
       addBubble("assistant", "I couldn't complete that request. Please check the error message below and try again.");
     } finally { $("send").disabled = false; }
   }
@@ -362,7 +443,11 @@ item.append(title, content, edit, remove);
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     recognition.onstart = () => status("Listening… speak now.");
-    recognition.onerror = event => status("Microphone: " + event.error, true);
+    recognition.onerror = event => status({
+      "not-allowed": "Microphone permission is blocked. Allow it in your browser settings.",
+      "language-not-supported": "This browser cannot recognise this language. Try typing instead.",
+      "no-speech": "I did not hear anything. Please try again."
+    }[event.error] || "Microphone: " + event.error, true);
     recognition.onend = () => { if ($("status").textContent === "Listening… speak now.") status(""); };
     recognition.onresult = event => {
       $("message").value = event.results[0][0].transcript;
@@ -384,7 +469,7 @@ function readLast() {
 
     speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(lastReply);
+    const utterance = new SpeechSynthesisUtterance(lastReply.split(SOURCES_MARK)[0]); // do not read links aloud
     const lang = $("language").value;
 
     utterance.lang = lang;
@@ -409,10 +494,14 @@ function readLast() {
       utterance.voice = matchingVoices[0];
     }
 
+    if (voices.length && !matchingVoices.length) {
+      status("This device has no voice for the selected language.", true);
+      return;
+    }
+
     speechSynthesis.speak(utterance);
   }
 $("memories").addEventListener("click", loadMemories);
-$("approvals").addEventListener("click", loadApprovals);
 
 $("closeApprovals").addEventListener("click", () => {
   $("approvalPanel").classList.add("hidden");
@@ -426,17 +515,174 @@ $("closeMemories").addEventListener("click", () => {
   $("send").addEventListener("click", sendMessage);
   $("message").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
   $("mic").addEventListener("click", startMic);
+  $("attach").addEventListener("click", () => $("fileInput").click());
+  // Extract DOCX/XLSX text locally in the browser. Office bytes never leave the device.
+  async function extractOfficeText(file, kind) {
+    if (file.size > 4 * 1024 * 1024) throw new Error("Office files must be no larger than 4 MB.");
+    if (typeof DecompressionStream === "undefined") throw new Error("This browser cannot unpack Office files. Save the document as PDF or CSV and attach that instead.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const u16 = offset => view.getUint16(offset, true);
+    const u32 = offset => view.getUint32(offset, true);
+    let end = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+      if (u32(i) === 0x06054b50) { end = i; break; }
+    }
+    if (end < 0 || u16(end + 4) !== 0 || u16(end + 6) !== 0) throw new Error("This Office file is not a supported ZIP document.");
+    const count = u16(end + 10);
+    let cursor = u32(end + 16);
+    if (!count || count > 1000 || cursor >= bytes.length) throw new Error("The Office archive is invalid or unsupported.");
+    const entries = new Map();
+    for (let i = 0; i < count; i++) {
+      if (u32(cursor) !== 0x02014b50) throw new Error("The Office archive is damaged.");
+      const flags = u16(cursor + 8), method = u16(cursor + 10);
+      const compressedSize = u32(cursor + 20), uncompressedSize = u32(cursor + 24);
+      const nameLength = u16(cursor + 28), extraLength = u16(cursor + 30), commentLength = u16(cursor + 32);
+      const localOffset = u32(cursor + 42);
+      const name = new TextDecoder().decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+      if (flags & 1) throw new Error("Encrypted Office files are not supported.");
+      if (uncompressedSize > 2 * 1024 * 1024) throw new Error("The expanded Office document is too large.");
+      entries.set(name, {method, compressedSize, uncompressedSize, localOffset});
+      cursor += 46 + nameLength + extraLength + commentLength;
+    }
+    let expandedTotal = 0;
+    async function readEntry(name) {
+      const entry = entries.get(name);
+      if (!entry) return "";
+      expandedTotal += entry.uncompressedSize;
+      if (expandedTotal > 2 * 1024 * 1024) throw new Error("The expanded Office document is too large.");
+      const offset = entry.localOffset;
+      if (u32(offset) !== 0x04034b50) throw new Error("The Office archive is damaged.");
+      const start = offset + 30 + u16(offset + 26) + u16(offset + 28);
+      const finish = start + entry.compressedSize;
+      if (finish > bytes.length) throw new Error("The Office archive is incomplete.");
+      const compressed = bytes.slice(start, finish);
+      let expanded;
+      if (entry.method === 0) expanded = compressed;
+      else if (entry.method === 8) {
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        const reader = stream.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          total += part.value.length;
+          if (total > entry.uncompressedSize || total > 2 * 1024 * 1024) {
+            await reader.cancel();
+            throw new Error("The expanded Office document is too large or does not match its archive size.");
+          }
+          chunks.push(part.value);
+        }
+        expanded = new Uint8Array(total);
+        let position = 0;
+        for (const chunk of chunks) { expanded.set(chunk, position); position += chunk.length; }
+      } else throw new Error("This Office file uses an unsupported compression method.");
+      if (expanded.length !== entry.uncompressedSize) throw new Error("The Office document could not be safely expanded.");
+      return new TextDecoder().decode(expanded);
+    }
+    function xmlDocument(source) {
+      const xml = new DOMParser().parseFromString(source, "application/xml");
+      if (xml.getElementsByTagName("parsererror").length) throw new Error("The Office document contains invalid XML.");
+      return xml;
+    }
+    if (kind === "docx") {
+      const source = await readEntry("word/document.xml");
+      if (!source) throw new Error("The Word document has no readable main document.");
+      const xml = xmlDocument(source);
+      return Array.from(xml.getElementsByTagNameNS("*", "p"))
+        .map(p => Array.from(p.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join(""))
+        .filter(Boolean).join("\n");
+    }
+    const sharedSource = await readEntry("xl/sharedStrings.xml");
+    const shared = sharedSource ? Array.from(xmlDocument(sharedSource).getElementsByTagNameNS("*", "si"))
+      .map(si => Array.from(si.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join("")) : [];
+    const sheets = Array.from(entries.keys())
+      .filter(name => name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"))
+      .sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
+    if (!sheets.length) throw new Error("The spreadsheet has no readable worksheets.");
+    const output = [];
+    for (const sheetName of sheets) {
+      const xml = xmlDocument(await readEntry(sheetName));
+      for (const row of Array.from(xml.getElementsByTagNameNS("*", "row"))) {
+        const values = Array.from(row.getElementsByTagNameNS("*", "c")).map(cell => {
+          const type = cell.getAttribute("t");
+          if (type === "inlineStr") return Array.from(cell.getElementsByTagNameNS("*", "t")).map(t => t.textContent || "").join("");
+          const value = cell.getElementsByTagNameNS("*", "v")[0]?.textContent || "";
+          return type === "s" ? (shared[Number(value)] ?? "") : value;
+        });
+        if (values.some(value => value !== "")) output.push(values.join(" | "));
+      }
+    }
+    return output.join("\n");
+  }
+  $("fileInput").addEventListener("change", async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const name = file.name.slice(0,120);
+    const ext = name.toLowerCase().split(".").pop();
+    const textTypes = new Set(["txt","md","csv","json","log"]);
+    const officeTypes = new Set(["docx","xlsx"]);
+    const binaryTypes = {pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp"};
+    try {
+      if (textTypes.has(ext)) {
+        if (file.size > 128 * 1024) throw new Error("Text files must be smaller than 128 KB.");
+        const content = await file.text();
+        if (content.length > 8000 || content.includes("\u0000")) throw new Error("Text files are limited to 8,000 characters.");
+        attachment = {kind:"text", name, content};
+      } else if (officeTypes.has(ext)) {
+        const content = await extractOfficeText(file, ext);
+        if (!content.trim()) throw new Error("No readable text was found in this Office file.");
+        if (content.length > 8000) throw new Error("Extracted Office text exceeds 8,000 characters. Split the document or save a shorter section.");
+        attachment = {kind:"text", name, content};
+      } else if (binaryTypes[ext]) {
+        if (file.size > 4 * 1024 * 1024) throw new Error("PDF and image files must be no larger than 4 MB.");
+        const mimeType = binaryTypes[ext];
+        if (file.type && file.type !== mimeType) throw new Error("The file type does not match its extension.");
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        }
+        attachment = {kind:"binary", name, mimeType, data:btoa(binary)};
+      } else {
+        throw new Error("Choose TXT, MD, CSV, JSON, LOG, DOCX, XLSX, PDF, JPG, PNG, or WebP.");
+      }
+      $("fileLabel").textContent = "Attached: " + attachment.name;
+      status("File ready. Ask Zhiro to summarize, explain, or analyze it.");
+    } catch (error) {
+      attachment = null; $("fileLabel").textContent = ""; event.target.value = "";
+      status(error.message || "Could not read this file.", true);
+    }
+  });
   $("speak").addEventListener("click", readLast);
   $("stop").addEventListener("click", () => { if (recognition) recognition.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); status(""); });
   $("lock").addEventListener("click", () => {
-    sessionStorage.removeItem("zhiro_code"); code = "";
+    sessionStorage.removeItem("zhiro_code");
+    localStorage.removeItem("zhiro_offline_shell_authorized");
+    code = "";
     if ("speechSynthesis" in window) speechSynthesis.cancel();
-    $("login").classList.remove("hidden"); $("accessCode").value = "";
+    location.reload(); // clears the offline shell authorization and private screen
   });
 
-  if (code) {
+  if (!navigator.onLine &&
+      localStorage.getItem("zhiro_offline_shell_authorized") === "yes") {
+    enterOfflineShell();
+  } else if (code) {
     $("accessCode").value = code;
     unlock();
+  }
+
+  window.addEventListener("online", () => {
+    if (!offlineShell) return;
+    offlineShell = false;
+    location.reload(); // require a fresh online sign-in; never restore a cached access code
+  });
+
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
   }
 })();
 </script>
